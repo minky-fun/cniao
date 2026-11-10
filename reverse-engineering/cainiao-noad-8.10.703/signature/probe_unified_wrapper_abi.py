@@ -5,7 +5,9 @@ import struct
 
 from unicorn.arm64_const import (UC_ARM64_REG_X0, UC_ARM64_REG_X1, UC_ARM64_REG_X2,
                                  UC_ARM64_REG_X3, UC_ARM64_REG_X4, UC_ARM64_REG_X5,
-                                 UC_ARM64_REG_X8, UC_ARM64_REG_X9, UC_ARM64_REG_X19, UC_ARM64_REG_X20,
+                                 UC_ARM64_REG_X6, UC_ARM64_REG_X7, UC_ARM64_REG_X8,
+                                 UC_ARM64_REG_X9, UC_ARM64_REG_X11, UC_ARM64_REG_X17,
+                                 UC_ARM64_REG_X19, UC_ARM64_REG_X20,
                                  UC_ARM64_REG_X21, UC_ARM64_REG_X27, UC_ARM64_REG_X28,
                                  UC_ARM64_REG_X29, UC_ARM64_REG_SP)
 
@@ -211,6 +213,108 @@ def inspect(sample):
     private_probe.run(0x102abbbbc, stop=0x102abbbd4)
     if struct.unpack('<Q', private_probe.cpu.mem_read(private_stack + 0x38, 8))[0] != 0x104926de0:
         raise RuntimeError('私有初始化方法的空 authCode 分支未选择包内值')
+    # 以公开合成指针和长度验证 authCode 结构进入 10501 参数表，不执行 strlen 或 SDK 命令。
+    config_probe = NativeProbe(read_binary(sample))
+    config_stack = config_probe.stack + 0xff000
+    config_auth = config_probe.heap + 0x2100
+    config_probe.cpu.reg_write(UC_ARM64_REG_X29, config_stack + 0x1c0)
+    config_probe.cpu.mem_write(config_stack + 0x38, struct.pack('<Q', config_auth))
+    config_probe.run(0x102abbd9c, stop=0x102abbda4)
+    config_probe.run(0x102abbda8, (4,), stop=0x102abbdb0)
+    if (struct.unpack('<Q', config_probe.cpu.mem_read(config_stack + 0x130, 8))[0] != config_auth
+            or struct.unpack('<I', config_probe.cpu.mem_read(config_stack + 0x138, 4))[0] != 5):
+        raise RuntimeError('私有初始化方法的 authCode 指针和长度结构不符')
+    config_probe.run(0x102abbe58, stop=0x102abbe9c)
+    if (struct.unpack('<I', config_probe.cpu.mem_read(config_stack + 0x68, 4))[0] != 3
+            or struct.unpack('<Q', config_probe.cpu.mem_read(config_stack + 0xa0, 8))[0] !=
+            config_stack + 0x130):
+        raise RuntimeError('authCode 结构未进入初始化命令参数表')
+    config_probe.cpu.mem_write(0x1068f6788, struct.pack('<Q', 0x102ae03ac))
+    config_probe.run(0x102abbedc, stop=0x102abbef0)
+    if [config_probe.cpu.reg_read(register) for register in
+            (UC_ARM64_REG_X0, UC_ARM64_REG_X1, UC_ARM64_REG_X2, UC_ARM64_REG_X8)] != [
+            0x2905, config_stack + 0x68, 0, 0x102ae03ac]:
+        raise RuntimeError('私有初始化方法的 10501 分发 ABI 不符')
+    config_probe.capture_dispatcher = True
+    config_probe.run(0x102ae03ac, (0x2905, config_stack + 0x68, 0))
+    routed_command = config_probe.records[-1]
+    config_probe.capture_dispatcher = False
+    config_probe.run(0x102ae0930)
+    registered_handler = [record for record in config_probe.records if
+                          record['ids'] == [1, 5, 1, 1] and
+                          record['argument4'] == '0x102ae93a8']
+    if (routed_command['ids'] != [1, 5, 1, 1]
+            or routed_command['argument4'] != hex(config_stack + 0x68)
+            or len(registered_handler) != 1):
+        raise RuntimeError('10501 拆分结果或初始化处理器注册不符')
+    # 10501 处理器只执行两个读取片段，核对 authCode 指针进入 SDK 构造器 x7。
+    handler_probe = NativeProbe(read_binary(sample))
+    handler_input, auth_field = handler_probe.heap + 0x2400, handler_probe.heap + 0x2500
+    handler_auth, other_field = handler_probe.heap + 0x2600, handler_probe.heap + 0x2700
+    handler_probe.cpu.mem_write(handler_input + 0x38, struct.pack('<Q', auth_field))
+    handler_probe.cpu.mem_write(auth_field, struct.pack('<Q', handler_auth))
+    handler_probe.cpu.reg_write(UC_ARM64_REG_X17, handler_input)
+    handler_probe.cpu.reg_write(UC_ARM64_REG_X11, other_field)
+    handler_probe.run(0x102ae9b48, stop=0x102ae9b64)
+    handler_stack = handler_probe.stack + 0xff000
+    if struct.unpack('<QQ', handler_probe.cpu.mem_read(handler_stack + 0xe8, 16)) != (
+            handler_auth, other_field):
+        raise RuntimeError('10501 处理器未从配置 +0x38 读取 authCode 字段')
+    handler_probe.run(0x102aeb308, stop=0x102aeb30c)
+    if (handler_probe.cpu.reg_read(UC_ARM64_REG_X7) != handler_auth
+            or handler_probe.cpu.reg_read(UC_ARM64_REG_X6) != other_field):
+        raise RuntimeError('SDK 构造器调用前的 authCode 参数与处理器输入不符')
+    handler_probe.cpu.mem_write(handler_stack + 0xd8, struct.pack('<Q', other_field))
+    handler_probe.run(0x102aeb2e8, stop=0x102aeb2f0)
+    if struct.unpack('<Q', handler_probe.cpu.mem_read(handler_stack, 8))[0] != other_field:
+        raise RuntimeError('SDK 构造器首个栈参数未来自处理器 sp+0xd8')
+    # SDK 构造器的 x7 与第一个栈参数分别进入 +0x98 和 +0xa8 包装路径。
+    constructor_probe = NativeProbe(read_binary(sample))
+    constructor_auth = constructor_probe.heap + 0x2800
+    constructor_stack_arg = constructor_probe.heap + 0x2900
+    constructor_context = constructor_probe.heap + 0x2a00
+    constructor_wrapped = constructor_probe.heap + 0x2b00
+    constructor_probe.cpu.reg_write(UC_ARM64_REG_X7, constructor_auth)
+    constructor_probe.cpu.reg_write(UC_ARM64_REG_X6, constructor_stack_arg)
+    constructor_probe.run(0x102a71184, stop=0x102a711a4)
+    constructor_probe.cpu.reg_write(UC_ARM64_REG_X19, constructor_context)
+    constructor_probe.run(0x102a71280, stop=0x102a71288)
+    if (constructor_probe.cpu.reg_read(UC_ARM64_REG_X0) != constructor_auth
+            or constructor_probe.cpu.reg_read(UC_ARM64_REG_X1) != 1):
+        raise RuntimeError('SDK 构造器未将 authCode 送入 flag=1 包装工厂')
+    constructor_probe.run(0x102a7128c, (constructor_wrapped,), stop=0x102a71290)
+    if struct.unpack('<Q', constructor_probe.cpu.mem_read(constructor_context + 0x98, 8))[0] != constructor_wrapped:
+        raise RuntimeError('SDK 构造器未把 authCode 包装结果写入 +0x98')
+    constructor_stack = constructor_probe.stack + 0xff000
+    constructor_probe.cpu.reg_write(UC_ARM64_REG_X29, constructor_stack + 0x70)
+    constructor_probe.cpu.mem_write(constructor_stack + 0x80,
+                                    struct.pack('<QQ', constructor_stack_arg, 0))
+    constructor_probe.run(0x102a711cc, stop=0x102a711d4)
+    constructor_probe.run(0x102a71290, stop=0x102a71298)
+    if (constructor_probe.cpu.reg_read(UC_ARM64_REG_X0) != constructor_stack_arg
+            or constructor_probe.cpu.reg_read(UC_ARM64_REG_X1) != 1):
+        raise RuntimeError('SDK 构造器 +0xa8 的包装输入并非独立栈参数')
+    constructor_probe.run(0x102a7129c, (constructor_wrapped + 8,), stop=0x102a712a0)
+    if struct.unpack('<Q', constructor_probe.cpu.mem_read(constructor_context + 0xa8, 8))[0] != constructor_wrapped + 8:
+        raise RuntimeError('SDK 构造器未把独立栈参数的包装结果写入 +0xa8')
+    # 状态机两个有界片段用公开合成表核对 +0xa8 栈参数的条件来源。
+    table_probe = NativeProbe(read_binary(sample))
+    table_stack = table_probe.stack + 0xff000
+    config_object = table_probe.heap + 0x3000
+    config_table = table_probe.heap + 0x4000
+    config_value = table_probe.heap + 0x5000
+    state_index = 0x7a
+    table_probe.cpu.mem_write(table_stack + 0x1ec, struct.pack('<I', state_index))
+    table_probe.cpu.mem_write(config_object + ((state_index ^ 0x90) + 0x40),
+                              struct.pack('<Q', config_table))
+    table_probe.cpu.mem_write(config_table + ((state_index ^ 0x84) << 4),
+                              struct.pack('<Q', config_value))
+    table_probe.cpu.reg_write(UC_ARM64_REG_X17, config_object)
+    table_probe.run(0x102ae9bb4, stop=0x102ae9be0)
+    table_probe.run(0x102ae9c34, stop=0x102ae9c60)
+    if (struct.unpack('<Q', table_probe.cpu.mem_read(table_stack + 0x68, 8))[0] != config_table
+            or struct.unpack('<Q', table_probe.cpu.mem_read(table_stack + 0xd8, 8))[0] != config_value):
+        raise RuntimeError('SDK 构造器栈参数的配置表查找与原生指令不符')
     # MainPlugin 先从传入对象 +0x8 取第一参数，并在一次性调用块中捕获该指针。
     plugin_input = initializer.heap + 0x1000
     initializer.cpu.mem_write(plugin_input + 0x8, struct.pack('<QQ', initializer.heap + 0xe00, 0))
@@ -295,6 +399,28 @@ def inspect(sample):
         'private_initialize_keeps_supplied_authcode': True,
         'private_initialize_uses_embedded_value_if_authcode_absent': True,
         'embedded_authcode_value_read_or_recorded': False,
+        'private_init_authcode_field_slices': [
+            ['0x102abbd9c', '0x102abbda4'], ['0x102abbda8', '0x102abbdb0']],
+        'private_init_config_vector_slice': ['0x102abbe58', '0x102abbe9c'],
+        'private_init_dispatch_slice': ['0x102abbedc', '0x102abbef0'],
+        'private_init_dispatch_command': '0x2905',
+        'private_init_dispatch_expanded_command': [1, 5, 1, 1],
+        'private_init_registered_handler': '0x102ae93a8',
+        'handler_authcode_read_slice': ['0x102ae9b48', '0x102ae9b64'],
+        'handler_constructor_arguments_slice': ['0x102aeb308', '0x102aeb30c'],
+        'handler_authcode_forwarded_to_constructor_register': 'x7',
+        'handler_constructor_first_stack_argument_source': 'handler sp+0xd8',
+        'constructor_authcode_wrapper_slice': ['0x102a71280', '0x102a71288'],
+        'constructor_authcode_context_offset': '+0x98',
+        'constructor_other_stack_argument_context_offset': '+0xa8',
+        'constructor_wrapper_executed_in_this_probe': False,
+        'constructor_stack_argument_table_slices': [
+            ['0x102ae9bb4', '0x102ae9be0'], ['0x102ae9c34', '0x102ae9c60']],
+        'constructor_stack_argument_requires_state_index_at_least': '0x7a',
+        'constructor_stack_argument_real_table_observed': False,
+        'sdk_constructor_executed_in_this_probe': False,
+        'private_init_authcode_field_in_config_vector': True,
+        'private_init_sdk_command_executed': False,
         'main_plugin_initializer_arguments_from_block_offset_0x20': True,
         'main_plugin_input_capture_slice': ['0x102a84f4c', '0x102a84f50'],
         'main_plugin_initializer_first_argument_from_input_offset_0x8': True,

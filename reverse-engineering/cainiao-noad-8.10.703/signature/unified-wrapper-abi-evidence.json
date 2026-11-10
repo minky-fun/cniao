@@ -115,6 +115,64 @@
   "private_initialize_keeps_supplied_authcode": true,
   "private_initialize_uses_embedded_value_if_authcode_absent": true,
   "embedded_authcode_value_read_or_recorded": false,
+  "private_init_authcode_field_slices": [
+    [
+      "0x102abbd9c",
+      "0x102abbda4"
+    ],
+    [
+      "0x102abbda8",
+      "0x102abbdb0"
+    ]
+  ],
+  "private_init_config_vector_slice": [
+    "0x102abbe58",
+    "0x102abbe9c"
+  ],
+  "private_init_dispatch_slice": [
+    "0x102abbedc",
+    "0x102abbef0"
+  ],
+  "private_init_dispatch_command": "0x2905",
+  "private_init_dispatch_expanded_command": [
+    1,
+    5,
+    1,
+    1
+  ],
+  "private_init_registered_handler": "0x102ae93a8",
+  "handler_authcode_read_slice": [
+    "0x102ae9b48",
+    "0x102ae9b64"
+  ],
+  "handler_constructor_arguments_slice": [
+    "0x102aeb308",
+    "0x102aeb30c"
+  ],
+  "handler_authcode_forwarded_to_constructor_register": "x7",
+  "handler_constructor_first_stack_argument_source": "handler sp+0xd8",
+  "constructor_authcode_wrapper_slice": [
+    "0x102a71280",
+    "0x102a71288"
+  ],
+  "constructor_authcode_context_offset": "+0x98",
+  "constructor_other_stack_argument_context_offset": "+0xa8",
+  "constructor_wrapper_executed_in_this_probe": false,
+  "constructor_stack_argument_table_slices": [
+    [
+      "0x102ae9bb4",
+      "0x102ae9be0"
+    ],
+    [
+      "0x102ae9c34",
+      "0x102ae9c60"
+    ]
+  ],
+  "constructor_stack_argument_requires_state_index_at_least": "0x7a",
+  "constructor_stack_argument_real_table_observed": false,
+  "sdk_constructor_executed_in_this_probe": false,
+  "private_init_authcode_field_in_config_vector": true,
+  "private_init_sdk_command_executed": false,
   "main_plugin_initializer_arguments_from_block_offset_0x20": true,
   "main_plugin_input_capture_slice": [
     "0x102a84f4c",
