@@ -5,7 +5,7 @@ import struct
 
 from unicorn.arm64_const import (UC_ARM64_REG_X0, UC_ARM64_REG_X1, UC_ARM64_REG_X2,
                                  UC_ARM64_REG_X3, UC_ARM64_REG_X4, UC_ARM64_REG_X5,
-                                 UC_ARM64_REG_X8, UC_ARM64_REG_X19, UC_ARM64_REG_X20,
+                                 UC_ARM64_REG_X8, UC_ARM64_REG_X9, UC_ARM64_REG_X19, UC_ARM64_REG_X20,
                                  UC_ARM64_REG_X21, UC_ARM64_REG_X27, UC_ARM64_REG_X28,
                                  UC_ARM64_REG_X29, UC_ARM64_REG_SP)
 
@@ -86,6 +86,40 @@ def inspect(sample):
             or struct.unpack('<QQQ', record_probe.cpu.mem_read(record_pointer, 24)) !=
             (0x102ae03ac, first_field, second_field)):
         raise RuntimeError('管理器三指针记录布局与原生指令不符')
+    # 类方法表与两个 getter 的原生短片段共同核对记录字段的公开名称和偏移。
+    method_list = 0x105e1ed38
+    for index, name, target in ((14, b'authCode\0', 0x102bf30f4),
+                                (16, b'customBundlePath\0', 0x102bf31fc)):
+        name_pointer, _, implementation = struct.unpack(
+            '<QQQ', record_probe.cpu.mem_read(method_list + 8 + 24 * index, 24))
+        if implementation != target or bytes(record_probe.cpu.mem_read(name_pointer, len(name))) != name:
+            raise RuntimeError('管理器字段 getter 的 Objective-C 元数据与固定样本不符')
+    record_probe.cpu.reg_write(UC_ARM64_REG_X8, record_manager)
+    record_probe.cpu.reg_write(UC_ARM64_REG_X9, 0xa0)
+    record_probe.run(0x102bf3140, stop=0x102bf3150)
+    if record_probe.cpu.reg_read(UC_ARM64_REG_X0) != first_field:
+        raise RuntimeError('authCode getter 未读取管理器 +0x18')
+    record_probe.cpu.mem_write(record_probe.stack + 0xff000 + 0xc, struct.pack('<I', 0xd6))
+    record_probe.run(0x102bf3248, (record_manager,), stop=0x102bf325c)
+    if record_probe.cpu.reg_read(UC_ARM64_REG_X0) != second_field:
+        raise RuntimeError('customBundlePath getter 未读取管理器 +0x20')
+    # 只执行固定字符串解码和消息调用前片段，不模拟 getMetaInfo 或字符串比较。
+    condition_probe = NativeProbe(read_binary(sample))
+    condition_probe.run(0x102bf0bbc, stop=0x102bf0bf8)
+    condition_probe.run(0x102bf0bf8, stop=0x102bf0c34)
+    if (bytes(condition_probe.cpu.mem_read(0x1068ff671, 5)) != b'Main\0'
+            or bytes(condition_probe.cpu.mem_read(0x1068ff66b, 5)) != b'name\0'):
+        raise RuntimeError('插件管理器分支使用的解码字符串与固定样本不符')
+    for slot, expected in ((0x1062338b8, b'getMetaInfo\0'),
+                           (0x106257480, b'objectForKeyedSubscript:\0'),
+                           (0x106245080, b'isEqualToString:\0')):
+        pointer = struct.unpack('<Q', condition_probe.cpu.mem_read(slot, 8))[0]
+        if bytes(condition_probe.cpu.mem_read(pointer, len(expected))) != expected:
+            raise RuntimeError('插件管理器分支的 Objective-C selector 与固定样本不符')
+    condition_probe.run(0x102bf0f84, (condition_probe.heap + 0x1a00,), stop=0x102bf0f9c)
+    if (condition_probe.cpu.reg_read(UC_ARM64_REG_X1) != 0x104e9d154
+            or condition_probe.cpu.reg_read(UC_ARM64_REG_X2) != 0x105754d38):
+        raise RuntimeError('插件管理器分支未比较元信息名称与 Main')
     # 独立执行目标方法至写入之后，不模拟 Objective-C performSelector 的返回行为。
     probe.run(0x102b6d0b0, (plugin, message_args[2], message_args[3]), stop=0x102b6d150)
     installed = struct.unpack('<Q', probe.cpu.mem_read(0x1068fbe50, 8))[0]
@@ -179,6 +213,12 @@ def inspect(sample):
             ['0x102bf0fac', '0x102bf0fc8'], ['0x102bf0fcc', '0x102bf0fd8'],
             ['0x102bf0fdc', '0x102bf0ffc']],
         'plugin_manager_record_fields_if_branch_taken': ['manager+0x28', 'manager+0x18', 'manager+0x20'],
+        'plugin_manager_record_field_names': ['router', 'authCode', 'customBundlePath'],
+        'plugin_manager_record_branch_metadata_key': 'name',
+        'plugin_manager_record_branch_metadata_value': 'Main',
+        'real_plugin_metadata_observed': False,
+        'manager_field_getter_slices': [
+            ['0x102bf3140', '0x102bf3150'], ['0x102bf3248', '0x102bf325c']],
         'real_plugin_manager_record_branch_observed': False,
         'plugin_install_slice': ['0x102b6d0b0', '0x102b6d150'],
         'plugin_installs_supplied_pointer': True,

@@ -63,6 +63,24 @@
     "manager+0x18",
     "manager+0x20"
   ],
+  "plugin_manager_record_field_names": [
+    "router",
+    "authCode",
+    "customBundlePath"
+  ],
+  "plugin_manager_record_branch_metadata_key": "name",
+  "plugin_manager_record_branch_metadata_value": "Main",
+  "real_plugin_metadata_observed": false,
+  "manager_field_getter_slices": [
+    [
+      "0x102bf3140",
+      "0x102bf3150"
+    ],
+    [
+      "0x102bf3248",
+      "0x102bf325c"
+    ]
+  ],
   "real_plugin_manager_record_branch_observed": false,
   "plugin_install_slice": [
     "0x102b6d0b0",
