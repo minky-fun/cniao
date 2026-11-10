@@ -1,4 +1,4 @@
-"""在 VM 模块字节码中搜索命令编号；只读分析。用法: find_vm_command.py <binary> <hex32>"""
+"""在 VM 模块字节码中搜索命令编号；只读分析。用法: find_vm_command.py <binary> <hex32|--tuple a b c d>"""
 import sys
 import struct
 
@@ -15,10 +15,16 @@ MODULES = (
 
 
 def main():
-    """只搜索固定样本五个容器的解压字节，不推断 VM 命令构造方式。"""
-    binary, value_hex = sys.argv[1], sys.argv[2]
-    value = int(value_hex, 16)
-    needle_le = struct.pack('<I', value)
+    """搜索固定样本五个容器的连续字面量，不推断 VM 命令构造方式。"""
+    binary = sys.argv[1]
+    if sys.argv[2] == '--tuple':
+        if len(sys.argv) != 7:
+            raise ValueError('--tuple 必须提供四个十进制编号')
+        values = tuple(int(value, 10) for value in sys.argv[3:7])
+        needles = {f'u{width * 8}x4': struct.pack('<4' + format_code, *values)
+                   for width, format_code in ((8, 'Q'), (4, 'I'), (1, 'B'))}
+    else:
+        needles = {'u32': struct.pack('<I', int(sys.argv[2], 16))}
     data = read_binary(binary)
 
     def read_mem(address, size):
@@ -27,15 +33,18 @@ def main():
 
     for name, addr, size in MODULES:
         code, _, _ = parse_container(read_mem(addr, size), allow_empty_bindings=(name == 'lvm_minilibc'))
-        hits = []
-        start = 0
-        while True:
-            i = code.find(needle_le, start)
-            if i < 0:
-                break
-            hits.append(i)
-            start = i + 1
-        print(name, 'code bytes:', len(code), 'hits at offsets:', hits)
+        hits = {}
+        for label, needle in needles.items():
+            offsets = []
+            start = 0
+            while True:
+                position = code.find(needle, start)
+                if position < 0:
+                    break
+                offsets.append(position)
+                start = position + 1
+            hits[label] = offsets
+        print(name, 'code bytes:', len(code), 'hits at offsets:', hits if sys.argv[2] == '--tuple' else hits['u32'])
 
 
 if __name__ == '__main__':

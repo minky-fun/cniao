@@ -29,6 +29,8 @@ SITES = {
     'state_machine_enter': STATE_MACHINE,
     'ut_dependency_enter': 0x102a93c90,
     'task_submit': 0x102a7232c,
+    'config_route_registration': 0x102aea3a4,
+    'config_setter_enter': 0x102acd7f8,
     'x17_from_x0': 0x102ae9438,
     'x17_from_x11': 0x102ae99f8,
     'index_cmp_0x7a': 0x102ae9c38,
@@ -116,7 +118,8 @@ class TraceProbe(LLCInitProbe):
                           'argument_nonzero': bool(cpu.reg_read(ARGUMENT_REGISTERS[2]))}
             elif address in (SITES['initializer_enter'], SITES['reader_enter'], SITES['crash_fn_enter'],
                              SITES['gate_dispatch'], SITES['initializer_call'], SITES['handler_enter'],
-                             SITES['registrar_enter'], SITES['ut_dependency_enter']):
+                             SITES['registrar_enter'], SITES['ut_dependency_enter'],
+                             SITES['config_route_registration'], SITES['config_setter_enter']):
                 record = {'site': hex(address), 'argument_nonzero': bool(cpu.reg_read(ARGUMENT_REGISTERS[0])),
                           'x30': hex(cpu.reg_read(UC_ARM64_REG_X30))}
             elif address == SITES['x17_from_x0']:
