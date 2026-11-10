@@ -189,6 +189,24 @@ class ModuleProbe(NativeProbe):
                 raw = self.cstring(a) + self.cstring(b) + b'\0'
                 cpu.mem_write(a, raw)
                 result = a
+            elif name == '___sprintf_chk':
+                # Apple ARM64：sprintf_chk(buf, flag, size, format, ...)；格式在 x3。
+                if not c or c > 0x1000000:
+                    raise RuntimeError('sprintf_chk 尺寸超限')
+                format_text = self.cstring(cpu.reg_read(ARGUMENT_REGISTERS[3]))
+                stack_pointer = cpu.reg_read(UC_ARM64_REG_SP)
+                if format_text == b'%lld':
+                    number = struct.unpack('<q', cpu.mem_read(stack_pointer, 8))[0]
+                    raw = str(number).encode('ascii')
+                elif format_text == b'%d':
+                    number = struct.unpack('<i', cpu.mem_read(stack_pointer, 4))[0]
+                    raw = str(number).encode('ascii')
+                else:
+                    raise RuntimeError('未实现的 printf 格式')
+                if len(raw) + 1 > c:
+                    raise RuntimeError('sprintf_chk 输出超出目标缓冲区')
+                cpu.mem_write(a, raw + b'\0')
+                result = len(raw)
             elif name in ('_sprintf', '_snprintf'):
                 # 仅实现实际观察到的格式；Apple ARM64 可变参数占八字节栈槽。
                 format_pointer = b if name == '_sprintf' else c
@@ -207,6 +225,15 @@ class ModuleProbe(NativeProbe):
                 elif name == '_snprintf' and format_text == b'%05d':
                     number = struct.unpack('<i', cpu.mem_read(stack_pointer, 4))[0]
                     raw = format(number, '05d').encode('ascii')
+                elif name == '_snprintf' and format_text in (b'%s/%s', b'%s%s'):
+                    left, right = struct.unpack('<QQ', cpu.mem_read(stack_pointer, 16))
+                    separator = b'/' if format_text == b'%s/%s' else b''
+                    raw = self.cstring(left) + separator + self.cstring(right)
+                elif name == '_snprintf' and format_text == b'%s/%d@%d':
+                    left = struct.unpack('<Q', cpu.mem_read(stack_pointer, 8))[0]
+                    first = struct.unpack('<i', cpu.mem_read(stack_pointer + 8, 4))[0]
+                    second = struct.unpack('<i', cpu.mem_read(stack_pointer + 16, 4))[0]
+                    raw = self.cstring(left) + b'/' + str(first).encode('ascii') + b'@' + str(second).encode('ascii')
                 else:
                     raise RuntimeError('未实现的 printf 格式')
                 if name == '_sprintf':
@@ -266,6 +293,7 @@ class ModuleProbe(NativeProbe):
                 '_pthread_mutex_lock', '_pthread_mutex_unlock', '_pthread_rwlock_init',
                 '_pthread_mutex_init', '_pthread_mutexattr_init', '_pthread_mutexattr_settype',
                 '_pthread_rwlock_rdlock', '_pthread_rwlock_wrlock', '_pthread_rwlock_unlock',
+                '_pthread_rwlock_destroy',
             }:
                 result = 0
             elif name in self.local_symbols:

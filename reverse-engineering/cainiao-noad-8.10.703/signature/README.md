@@ -908,7 +908,7 @@ work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signat
 
 ### 当前边界
 
-现有探针依次完成 22 项前置注册并进入 `(1,34,13,0)` 处理函数；当前在真实 `(1,1,8,0)` 处理函数的 `0x102aed4bc` 处读取空对象表偏移 `0x70` 时停止，尚未返回 LLC 处理函数。原始路由初始化期间新增的已完成 VM 导出调用数为 **0**；证据中的 `completed_module_calls=73` 全部来自前置 SDS 准备。门控标志 `0x1069c15b8` 仍为 0，未生成安全因子，未联网验签，未修改小组件。
+上轮探针依次完成 22 项前置注册并进入 `(1,34,13,0)` 处理函数；当时在真实 `(1,1,8,0)` 处理函数的 `0x102aed4bc` 处读取空对象表偏移 `0x70` 时停止，尚未返回 LLC 处理函数。原始路由初始化期间新增的已完成 VM 导出调用数为 **0**；证据中的 `completed_module_calls=73` 全部来自前置 SDS 准备。门控标志 `0x1069c15b8` 仍为 0，未生成安全因子，未联网验签，未修改小组件。
 
 新增回归 `test_llc_registration.py`，并用 `test_vm_libc.py` 核对 `strtok_r` 保存指针和 `atoi` 解析行为。该测试只验证隔离模型的局部 ABI；真实 LLC 登记仍需按完整 IPA 探针复现。
 
@@ -920,3 +920,13 @@ work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signat
 ```
 
 证据：`llc-registration-evidence.json`。辅助只读工具：`disasm_range.py`、`parse_bind_targets.py`。
+
+## LLC 登记继续核对（2026-11-10）
+
+复核 DeepSeek 的后续探针时发现，旧版手工加载 `lvm_llc_core` 后没有检查 `load_status`，就将容器绑定 `66020622` 接入合成分发器。该模块当时未成功加载，因此旧证据中的 VM 状态 7 **不能解释为业务拒绝**，也不能证明原始注册已完成。旧版 `stat` 对刚写入的文件仍一律返回 `ENOENT`，`rename` 只返回成功却没有移动文件内容，也改变了原生控制流。
+
+当前探针先按固定来源独立加载 `lvm_minilibc`，再加载 `lvm_llc_core`，并核对两者 `load_status` 均为 0。此后仍需让原始 LLC 处理函数返回并核对注册表；手工路由仅供后续隔离实验，不能作为原始注册证据。
+
+路径模型现在记录合成目录、文件写入、关闭、改名和权限；只在反汇编核对的 `stat` 调用点返回已创建文件或目录的元数据。Darwin arm64 `struct stat` 的尺寸 144、`st_mode` 偏移 4、`st_size` 偏移 96，已用本机头文件核对。目录遍历使用隔离内存中的 `dirent`，仅枚举上述合成状态。`0x102ab22e4` 的格式是 `%s/%d@%d`；此前确认的 `%s/%s` 与 `%s%s` 属于其他调用点，不能互相替代。`___sprintf_chk` 现在检查包括 NUL 在内的目标缓冲区长度。
+
+完整 IPA 复现目前在 `0x102a681c4` 的 `_mkdir` 停止：其参数与前一条 `_stat` 路径及已核对模式不一致，需要继续追这两个路径的构造关系。当前原始 LLC 处理函数尚未返回，路由初始化期间新增已完成 VM 调用为 0；门控标志仍为 0，没有安全因子或可用于小脚本的签名。证据见 `llc-registration-evidence.json`。小组件与安装包未修改。

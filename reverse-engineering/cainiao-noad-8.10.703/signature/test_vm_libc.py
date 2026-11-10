@@ -3,7 +3,7 @@ from collections import Counter
 import struct
 import unittest
 
-from unicorn.arm64_const import UC_ARM64_REG_PC, UC_ARM64_REG_X30
+from unicorn.arm64_const import UC_ARM64_REG_PC, UC_ARM64_REG_SP, UC_ARM64_REG_X30
 
 from probe_native import ARGUMENT_REGISTERS
 from probe_vm import ModuleProbe
@@ -16,7 +16,7 @@ class CStringMemory(ModuleProbe, StateMemory):
     def __init__(self):
         """建立无 IPA、无账号资料的 ABI 测试内存。"""
         StateMemory.__init__(self)
-        self.imports = {0x400: '_strtok_r', 0x404: '_atoi'}
+        self.imports = {0x400: '_strtok_r', 0x404: '_atoi', 0x408: '_snprintf', 0x40c: '___sprintf_chk'}
         self.used = Counter()
         self.host_targets = {}
 
@@ -51,6 +51,42 @@ class VMStringABITests(unittest.TestCase):
         probe.reg_write(ARGUMENT_REGISTERS[0], probe.write_string('--12'))
         with self.assertRaisesRegex(RuntimeError, 'atoi'):
             ModuleProbe.on_instruction(probe, probe.cpu, 0x404, 4, None)
+
+    def test_snprintf_joins_two_c_strings_and_respects_size(self):
+        """两种路径拼接格式都按 Apple ARM64 栈参数读取并保留截断返回长度。"""
+        probe = CStringMemory()
+        target = probe.allocate(6)
+        fmt = probe.write_string('%s/%s')
+        left, right = probe.write_string('abc'), probe.write_string('def')
+        stack = probe.allocate(16)
+        probe.mem_write(stack, struct.pack('<QQ', left, right))
+        probe.reg_write(UC_ARM64_REG_SP, stack)
+        probe.reg_write(UC_ARM64_REG_X30, 0x800)
+        for register, value in zip(ARGUMENT_REGISTERS[:3], (target, 6, fmt)):
+            probe.reg_write(register, value)
+        ModuleProbe.on_instruction(probe, probe.cpu, 0x408, 4, None)
+        self.assertEqual(probe.mem_read(target, 6), b'abc/d\0')
+        self.assertEqual(probe.reg_read(ARGUMENT_REGISTERS[0]), 7)
+        probe.mem_write(fmt, b'%s%s\0')
+        probe.reg_write(ARGUMENT_REGISTERS[0], target)
+        ModuleProbe.on_instruction(probe, probe.cpu, 0x408, 4, None)
+        self.assertEqual(probe.mem_read(target, 6), b'abcde\0')
+        self.assertEqual(probe.reg_read(ARGUMENT_REGISTERS[0]), 6)
+
+    def test_sprintf_chk_rejects_output_larger_than_declared_size(self):
+        """Fortify 格式化写入前必须检查包括终止符在内的缓冲区长度。"""
+        probe = CStringMemory()
+        target = probe.allocate(8)
+        probe.mem_write(target, b'!!!!!!!!')
+        stack = probe.allocate(8)
+        probe.mem_write(stack, struct.pack('<q', 123))
+        probe.reg_write(UC_ARM64_REG_SP, stack)
+        probe.reg_write(UC_ARM64_REG_X30, 0x800)
+        for register, value in zip(ARGUMENT_REGISTERS[:4], (target, 0, 3, probe.write_string('%lld'))):
+            probe.reg_write(register, value)
+        with self.assertRaisesRegex(RuntimeError, 'sprintf_chk'):
+            ModuleProbe.on_instruction(probe, probe.cpu, 0x40c, 4, None)
+        self.assertEqual(probe.mem_read(target, 8), b'!!!!!!!!')
 
 
 if __name__ == '__main__':
