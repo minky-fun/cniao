@@ -5,14 +5,15 @@ import struct
 
 from unicorn.arm64_const import (UC_ARM64_REG_X0, UC_ARM64_REG_X1, UC_ARM64_REG_X2,
                                  UC_ARM64_REG_X3, UC_ARM64_REG_X4, UC_ARM64_REG_X5,
-                                 UC_ARM64_REG_X8, UC_ARM64_REG_X19, UC_ARM64_REG_X21,
+                                 UC_ARM64_REG_X8, UC_ARM64_REG_X19, UC_ARM64_REG_X20,
+                                 UC_ARM64_REG_X21, UC_ARM64_REG_X28,
                                  UC_ARM64_REG_X29, UC_ARM64_REG_SP)
 
 from probe_native import ARGUMENT_REGISTERS, EXPECTED_SHA256, NativeProbe, read_binary
 
 
 def inspect(sample):
-    """核对内层 payload、外层栈对象及公共十进制分发器的原生 ABI。"""
+    """核对内外层 payload、十进制分发器及插件安装器的有界原生 ABI。"""
     probe = NativeProbe(read_binary(sample))
     pair = probe.heap + 0x300
     first, second, error = probe.heap + 0x500, probe.heap + 0x700, probe.heap + 0x900
@@ -47,6 +48,27 @@ def inspect(sample):
     forwarded = [outer.cpu.reg_read(register) for register in ARGUMENT_REGISTERS]
     if forwarded != [7, 34, 2, 1, outer_input, outer_output]:
         raise RuntimeError('Unified 外层命令经公共分发器拆分后的 ABI 不符')
+    # 管理对象字段使用公开合成指针，只验证直接分支的传参机制。
+    manager, plugin = probe.heap + 0xa00, probe.heap + 0xb00
+    probe.cpu.mem_write(manager + 0x28, struct.pack('<Q', 0x102ae03ac))
+    probe.cpu.reg_write(UC_ARM64_REG_X21, manager)
+    probe.cpu.reg_write(UC_ARM64_REG_X20, plugin)
+    probe.cpu.reg_write(UC_ARM64_REG_X28, 0)
+    probe.run(0x102bf0fac, stop=0x102bf0ffc)
+    message_args = [probe.cpu.reg_read(register) for register in
+                    (UC_ARM64_REG_X0, UC_ARM64_REG_X1, UC_ARM64_REG_X2, UC_ARM64_REG_X3)]
+    if (struct.unpack('<Q', probe.cpu.mem_read(0x106241d98, 8))[0] != 0x104e937ba
+            or bytes(probe.cpu.mem_read(0x104e937ba, 18)) != b'initializePlugin:\0'
+            or struct.unpack('<Q', probe.cpu.mem_read(0x10625e6e0, 8))[0] != 0x104eea78c
+            or bytes(probe.cpu.mem_read(0x104eea78c, 28)) != b'performSelector:withObject:\0'):
+        raise RuntimeError('插件调用点的 selector 内容与固定样本不符')
+    if message_args != [plugin, 0x104eea78c, 0x104e937ba, 0x102ae03ac]:
+        raise RuntimeError('插件管理器的直接分支未传递已核对的 selector 与函数指针')
+    # 独立执行目标方法至写入之后，不模拟 Objective-C performSelector 的返回行为。
+    probe.run(0x102b6d0b0, (plugin, message_args[2], message_args[3]), stop=0x102b6d150)
+    installed = struct.unpack('<Q', probe.cpu.mem_read(0x1068fbe50, 8))[0]
+    if installed != 0x102ae03ac:
+        raise RuntimeError('MiddleTierPlugin 未将输入函数指针写入 Unified 分发槽')
     return {
         'binary_sha256': EXPECTED_SHA256,
         'entry_to_import_slice': ['0x102b3d39c', '0x102b3d4ac'],
@@ -62,7 +84,13 @@ def inspect(sample):
         'common_dispatcher_slice': ['0x102ae03ac', '0x102aa973c'],
         'common_dispatcher_forwarded_command': forwarded[:4],
         'common_dispatcher_preserved_payload_and_output': True,
-        'global_slot_0x1068fbe50_target_observed': False,
+        'plugin_manager_direct_branch_slice': ['0x102bf0fac', '0x102bf0ffc'],
+        'plugin_selector': 'initializePlugin:',
+        'plugin_argument_from_synthetic_manager_offset': '+0x28',
+        'plugin_install_slice': ['0x102b6d0b0', '0x102b6d150'],
+        'plugin_installs_supplied_pointer': True,
+        'real_manager_field_or_branch_observed': False,
+        'global_slot_target_in_real_initialization_observed': False,
         'outer_to_inner_dispatch_identity_proven': False,
         'full_wrapper_or_real_unified_initialization_executed': False,
         'signer_available': False,

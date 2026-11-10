@@ -38,7 +38,19 @@
     1
   ],
   "common_dispatcher_preserved_payload_and_output": true,
-  "global_slot_0x1068fbe50_target_observed": false,
+  "plugin_manager_direct_branch_slice": [
+    "0x102bf0fac",
+    "0x102bf0ffc"
+  ],
+  "plugin_selector": "initializePlugin:",
+  "plugin_argument_from_synthetic_manager_offset": "+0x28",
+  "plugin_install_slice": [
+    "0x102b6d0b0",
+    "0x102b6d150"
+  ],
+  "plugin_installs_supplied_pointer": true,
+  "real_manager_field_or_branch_observed": false,
+  "global_slot_target_in_real_initialization_observed": false,
   "outer_to_inner_dispatch_identity_proven": false,
   "full_wrapper_or_real_unified_initialization_executed": false,
   "signer_available": false
