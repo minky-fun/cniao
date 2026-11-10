@@ -978,3 +978,9 @@ work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signat
 固定调用点 `0x102a71f44` 的 `_pthread_cond_init` 使用空属性，目标对象初始 40 字节均为零。隔离探针只对这一处返回成功，以检查下一条原生路径；不声称实现通用 pthread。继续执行后在 `0x102a71f94` 的 `_pthread_create` 停止，线程入口由 `0x102a71f84` 设为 `0x102a72008`。这里确实需要处理后台工作，不能仅把线程创建伪造成成功。更新后的脱敏证据仍为 `sdk-ut-zero-evidence.json`；`ctx+0xa8` 和 LLC 辅助全局继续为空。
 
 对小组件的实际差距也已核对：`scripts/cniao/cainiao.ts` 当前从 BoxJS 获取并要求 `x-sign`、`x-mini-wua`、Cookie 等抓取字段。现有离线 50 字节候选只经过合成输入的一致性对照，未证明等于服务端接受的 `x-sign`，且未生成 `x-mini-wua`。因此不能仅把候选接入请求就称为自动本地签名；应先完成完整初始化、实际签名对照，再分别验证包裹查询和续期请求。
+
+### 暂停工作线程与任务回调负例
+
+`exp_trace_sdk_init.py --ut-init --paused-workers --direct-task` 只在核对 `pthread_create` 的入口 `0x102a72008`、空属性及主线程固定调用点后，登记一个**未运行**的工作线程。主线程继续到 `(1,8,5,0)`；原生注册点 `0x102a744cc` 指向 `0x102a745a4`，其调用 `0x102a7232c` 把回调 `0x102b6f508` 入队，随后停在 `0x102a72458` 的 `_pthread_cond_signal`。探针另外直接调用已观察到的回调及其原始任务参数，回调正常返回；这不是线程调度、锁和队列处理的等价实现。两条边界分别记录在 `sdk-ut-paused-worker-evidence.json` 的 `boundary` 和 `direct_task_boundary`。
+
+该负例结束时只有一个暂停工作线程，`ctx+0xa8` 与 LLC 辅助全局仍为空。回调返回并不能证明真实设备配置已初始化，也没有产生安全因子。下一步需核对真实配置设置器的调用及参数来源，并明确工作线程在真实初始化中何时接收有效任务；不能在未执行任务的情况下接入小组件。

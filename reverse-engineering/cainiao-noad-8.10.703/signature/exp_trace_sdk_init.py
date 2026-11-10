@@ -28,6 +28,7 @@ SITES = {
     'registrar_enter': 0x102a66ca8,
     'state_machine_enter': STATE_MACHINE,
     'ut_dependency_enter': 0x102a93c90,
+    'task_submit': 0x102a7232c,
     'x17_from_x0': 0x102ae9438,
     'x17_from_x11': 0x102ae99f8,
     'index_cmp_0x7a': 0x102ae9c38,
@@ -48,6 +49,9 @@ class TraceProbe(LLCInitProbe):
         self.sdk_trace = []
         self.ut_zero_clock = False
         self.zero_tm_ptr = None
+        self.paused_workers = False
+        self.paused_worker_count = 0
+        self.pending_task = None
 
     def on_instruction(self, cpu, address, size, context):
         """沿原生执行流记录固定站点；寄存器和栈参数只记录空值状态。"""
@@ -82,6 +86,18 @@ class TraceProbe(LLCInitProbe):
             cpu.reg_write(ARGUMENT_REGISTERS[0], 0)
             cpu.reg_write(UC_ARM64_REG_PC, cpu.reg_read(UC_ARM64_REG_X30))
             return
+        if self.imports.get(address) == '_pthread_create' and self.paused_workers:
+            thread, attributes, entry, argument = (cpu.reg_read(register) for register in ARGUMENT_REGISTERS[:4])
+            if (cpu.reg_read(UC_ARM64_REG_X30) not in (0x102a71f98, 0x102a71ff0)
+                    or not thread or attributes != 0 or entry != 0x102a72008 or not argument
+                    or self.paused_worker_count >= 4):
+                raise RuntimeError('暂停线程负例遇到未知 pthread_create 参数')
+            self.paused_worker_count += 1
+            cpu.mem_write(thread, struct.pack('<Q', self.paused_worker_count))
+            self.sdk_trace.append({'site': 'pthread_create_paused', 'worker_entry': hex(entry)})
+            cpu.reg_write(ARGUMENT_REGISTERS[0], 0)
+            cpu.reg_write(UC_ARM64_REG_PC, cpu.reg_read(UC_ARM64_REG_X30))
+            return
         if LOW <= address <= HIGH:
             record = None
             if address == SITES['ctor_entry']:
@@ -92,6 +108,12 @@ class TraceProbe(LLCInitProbe):
             elif address == SITES['state_machine_enter']:
                 record = {'site': 'state_machine_enter', 'argument_nonzero': bool(cpu.reg_read(ARGUMENT_REGISTERS[0])),
                           'x30': hex(cpu.reg_read(UC_ARM64_REG_X30))}
+            elif address == SITES['task_submit']:
+                callback = cpu.reg_read(ARGUMENT_REGISTERS[1])
+                if self.paused_workers and callback == 0x102b6f508:
+                    self.pending_task = (callback, cpu.reg_read(ARGUMENT_REGISTERS[2]))
+                record = {'site': 'task_submit', 'callback': hex(callback) if 0x100000000 <= callback < 0x1053b8000 else 'outside_image',
+                          'argument_nonzero': bool(cpu.reg_read(ARGUMENT_REGISTERS[2]))}
             elif address in (SITES['initializer_enter'], SITES['reader_enter'], SITES['crash_fn_enter'],
                              SITES['gate_dispatch'], SITES['initializer_call'], SITES['handler_enter'],
                              SITES['registrar_enter'], SITES['ut_dependency_enter']):
@@ -119,7 +141,7 @@ class TraceProbe(LLCInitProbe):
         return super().on_instruction(cpu, address, size, context)
 
 
-def inspect(sample, ut_init=False):
+def inspect(sample, ut_init=False, paused_workers=False, direct_task=False):
     """在隔离 IPA 切片中执行固定路由或零标量 UT 负例，输出脱敏站点记录。"""
     data = read_binary(sample)
     with ZipFile(sample) as archive:
@@ -173,6 +195,7 @@ def inspect(sample, ut_init=False):
         probe.native_routes[(1, 0x1e, 1, 0)] = 0x102ab717c
         if ut_init:
             probe.ut_zero_clock = True
+            probe.paused_workers = paused_workers
             # 0x102ade740..0x102adeb34 的同组注册逐项核对；编号 18 的双目标暂不接入。
             probe.native_routes.update({(1, 31, number, 0): handler for number, handler in {
                 2: 0x102a81290, 3: 0x102a93c90, 4: 0x102a94154,
@@ -188,6 +211,8 @@ def inspect(sample, ut_init=False):
             probe.native_routes[(7, 14, 1, 0)] = 0x102b6f384
             # 0x102a74470 将 (1,8,4,0) 注册到真实处理函数 0x102a74328。
             probe.native_routes[(1, 8, 4, 0)] = 0x102a74328
+            # 0x102a744cc 将 (1,8,5,0) 注册到真实任务提交处理函数 0x102a745a4。
+            probe.native_routes[(1, 8, 5, 0)] = 0x102a745a4
         boundary = 'returned_to_stop'
         try:
             if ut_init:
@@ -204,15 +229,34 @@ def inspect(sample, ut_init=False):
         except Exception as stopped:
             boundary = {'kind': type(stopped).__name__,
                         'pc': hex(probe.cpu.reg_read(UC_ARM64_REG_PC)), 'fault': probe.memory_fault}
+        task_boundary = None
+        if direct_task and isinstance(boundary, dict) and boundary.get('import') == '_pthread_cond_signal' and probe.pending_task is not None:
+            callback, argument = probe.pending_task
+            try:
+                probe.run(callback, (argument,))
+                task_boundary = {'kind': 'returned_to_stop'}
+            except MissingCommand:
+                task_boundary = {'kind': 'uninitialized_command', 'ids': probe.missing_command,
+                                 'return_address': hex(probe.cpu.reg_read(UC_ARM64_REG_X30))}
+            except RuntimeError:
+                pc = probe.cpu.reg_read(UC_ARM64_REG_PC)
+                task_boundary = {'kind': 'runtime_stop', 'pc': hex(pc), 'import': probe.imports.get(pc),
+                                 'return_address': hex(probe.cpu.reg_read(UC_ARM64_REG_X30))}
+            except Exception as stopped:
+                task_boundary = {'kind': type(stopped).__name__, 'pc': hex(probe.cpu.reg_read(UC_ARM64_REG_PC)),
+                                 'fault': probe.memory_fault}
         context = struct.unpack('<Q', probe.cpu.mem_read(0x1068f9e78, 8))[0]
         state = {'sdk_global_nonzero': bool(context),
                  'sdk_global_is_slice_object': context == probe.sdk_context_from_slice,
                  'sdk_field_a8_nonzero': bool(struct.unpack('<Q', probe.cpu.mem_read(context + 0xa8, 8))[0]) if context else False,
-                 'llc_helper_global_nonzero': bool(struct.unpack('<Q', probe.cpu.mem_read(0x1068f1bc0, 8))[0])}
-        print(json.dumps({'experiment': 'ut_init_zero_scalar' if ut_init else 'llc_router',
-                          'boundary': boundary, 'state': state, 'trace': probe.sdk_trace}, ensure_ascii=False, indent=2))
+                 'llc_helper_global_nonzero': bool(struct.unpack('<Q', probe.cpu.mem_read(0x1068f1bc0, 8))[0]),
+                 'paused_worker_count': probe.paused_worker_count}
+        print(json.dumps({'experiment': 'ut_init_zero_scalar_paused_workers' if paused_workers else 'ut_init_zero_scalar' if ut_init else 'llc_router',
+                          'boundary': boundary, 'direct_task_boundary': task_boundary,
+                          'state': state, 'trace': probe.sdk_trace}, ensure_ascii=False, indent=2))
     finally:
         probe.appkey = None
+        probe.pending_task = None
         if probe.candidate is not None:
             probe.candidate[:] = bytes(len(probe.candidate))
             probe.candidate.clear()
@@ -223,5 +267,11 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('sample')
     parser.add_argument('--ut-init', action='store_true')
+    parser.add_argument('--paused-workers', action='store_true')
+    parser.add_argument('--direct-task', action='store_true')
     arguments = parser.parse_args()
-    inspect(arguments.sample, arguments.ut_init)
+    if arguments.paused_workers and not arguments.ut_init:
+        parser.error('--paused-workers 仅用于 --ut-init')
+    if arguments.direct_task and not arguments.paused_workers:
+        parser.error('--direct-task 仅用于 --paused-workers')
+    inspect(arguments.sample, arguments.ut_init, arguments.paused_workers, arguments.direct_task)
