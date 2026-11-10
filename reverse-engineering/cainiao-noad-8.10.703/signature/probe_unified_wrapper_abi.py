@@ -5,13 +5,14 @@ import struct
 
 from unicorn.arm64_const import (UC_ARM64_REG_X0, UC_ARM64_REG_X1, UC_ARM64_REG_X2,
                                  UC_ARM64_REG_X3, UC_ARM64_REG_X4, UC_ARM64_REG_X5,
-                                 UC_ARM64_REG_X8, UC_ARM64_REG_X19, UC_ARM64_REG_X21)
+                                 UC_ARM64_REG_X8, UC_ARM64_REG_X19, UC_ARM64_REG_X21,
+                                 UC_ARM64_REG_X29, UC_ARM64_REG_SP)
 
 from probe_native import EXPECTED_SHA256, NativeProbe, read_binary
 
 
 def inspect(sample):
-    """先核对入口保存 x0/x1，再核对已知包装分支形成的命令和双指针 payload。"""
+    """核对内层包装双指针 payload 和外层全局分发所用的独立栈对象。"""
     probe = NativeProbe(read_binary(sample))
     pair = probe.heap + 0x300
     first, second, error = probe.heap + 0x500, probe.heap + 0x700, probe.heap + 0x900
@@ -29,6 +30,18 @@ def inspect(sample):
         raise RuntimeError('Unified 包装器的命令或双指针 payload 与原生指令不符')
     if registers[6] != probe.callback + 8:
         raise RuntimeError('Unified 分发目标与合成函数表不符')
+    outer = NativeProbe(read_binary(sample))
+    stack = outer.stack + 0xff000
+    # 外层函数序言执行后的 x29 与 sp 关系由 0x102b593cc..0x102b593e8 确定。
+    outer.cpu.reg_write(UC_ARM64_REG_X29, stack + 0x260)
+    outer.run(0x102b5a02c, stop=0x102b5a08c)
+    outer_command = outer.cpu.reg_read(UC_ARM64_REG_X0)
+    outer_input = outer.cpu.reg_read(UC_ARM64_REG_X1)
+    outer_output = outer.cpu.reg_read(UC_ARM64_REG_X2)
+    outer_pair = struct.unpack('<QQ', outer.cpu.mem_read(outer_input, 16))
+    if (outer.cpu.reg_read(UC_ARM64_REG_SP), outer_command, outer_input, outer_output, outer_pair) != (
+            stack, 0x11eba, stack + 0x1e8, stack + 0x1e0, (stack + 0xd0, stack + 0x1b0)):
+        raise RuntimeError('Unified 外层命令或栈内双指针对象与原生指令不符')
     return {
         'binary_sha256': EXPECTED_SHA256,
         'entry_to_import_slice': ['0x102b3d39c', '0x102b3d4ac'],
@@ -37,6 +50,11 @@ def inspect(sample):
         'payload_matches_input_pair': True,
         'error_pointer_forwarded': True,
         'synthetic_dispatch_table_target': True,
+        'outer_slice': ['0x102b5a02c', '0x102b5a08c'],
+        'outer_command': hex(outer_command),
+        'outer_input_pair_stack_offsets': ['sp+0xd0', 'sp+0x1b0'],
+        'outer_output_stack_offset': 'sp+0x1e0',
+        'outer_to_inner_dispatch_identity_proven': False,
         'full_wrapper_or_real_unified_initialization_executed': False,
         'signer_available': False,
     }

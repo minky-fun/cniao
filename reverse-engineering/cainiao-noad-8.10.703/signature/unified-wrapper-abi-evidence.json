@@ -17,6 +17,17 @@
   "payload_matches_input_pair": true,
   "error_pointer_forwarded": true,
   "synthetic_dispatch_table_target": true,
+  "outer_slice": [
+    "0x102b5a02c",
+    "0x102b5a08c"
+  ],
+  "outer_command": "0x11eba",
+  "outer_input_pair_stack_offsets": [
+    "sp+0xd0",
+    "sp+0x1b0"
+  ],
+  "outer_output_stack_offset": "sp+0x1e0",
+  "outer_to_inner_dispatch_identity_proven": false,
   "full_wrapper_or_real_unified_initialization_executed": false,
   "signer_available": false
 }
