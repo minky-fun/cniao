@@ -86,6 +86,55 @@ def inspect(sample):
     probe.run(0x102bf1040, stop=0x102bf104c)
     if struct.unpack('<Q', probe.cpu.mem_read(manager + 0x28, 8))[0] != 0x102ae03ac:
         raise RuntimeError('OpenInterfaceLibrary 未把插件返回值写入 router 字段')
+    # MainPlugin 的一次性初始化块调用指定类与 selector；公开合成双指针只核对参数形状。
+    initializer = NativeProbe(read_binary(sample))
+    if (struct.unpack('<Q', initializer.cpu.mem_read(0x1062c0040, 8))[0] != 0x10643dfb0
+            or struct.unpack('<Q', initializer.cpu.mem_read(0x10643dfd0, 8))[0] != 0x105e07c50
+            or bytes(initializer.cpu.mem_read(0x105039530, 28)) != b'SecurityGuardOpenInitialize\0'
+            or struct.unpack('<Q', initializer.cpu.mem_read(0x106255e10, 8))[0] != 0x104c67af1
+            or bytes(initializer.cpu.mem_read(0x104c67af1, 4)) != b'new\0'
+            or struct.unpack('<Q', initializer.cpu.mem_read(0x106241d10, 8))[0] != 0x104e93592
+            or bytes(initializer.cpu.mem_read(0x104e93592, 33)) != b'initialize:withCustomBundlePath:\0'):
+        raise RuntimeError('MainPlugin 初始化块的类或 selector 与固定样本不符')
+    # MainPlugin 先从传入对象 +0x8 取第一参数，并在一次性调用块中捕获该指针。
+    plugin_input = initializer.heap + 0x1000
+    initializer.cpu.mem_write(plugin_input + 0x8, struct.pack('<QQ', initializer.heap + 0xe00, 0))
+    initializer.cpu.reg_write(UC_ARM64_REG_X19, plugin_input)
+    initializer.run(0x102a84f4c, stop=0x102a84f50)
+    if initializer.cpu.reg_read(UC_ARM64_REG_X20) != initializer.heap + 0xe00:
+        raise RuntimeError('MainPlugin 未从输入对象 +0x8 读取初始化参数')
+    initializer.run(0x102a84fa8, stop=0x102a84fac)
+    if struct.unpack('<Q', initializer.cpu.mem_read(initializer.stack + 0xff000 + 0x30, 8))[0] != initializer.heap + 0xe00:
+        raise RuntimeError('MainPlugin 未将输入参数捕获至调用块')
+    init_block = initializer.heap + 0xc00
+    bundle_arg, init_arg = initializer.heap + 0xd00, initializer.heap + 0xe00
+    initializer.cpu.mem_write(init_block + 0x20, struct.pack('<QQ', bundle_arg, init_arg))
+    initializer.cpu.reg_write(UC_ARM64_REG_X19, init_block)
+    initializer.cpu.reg_write(UC_ARM64_REG_X21, 0x23)
+    initializer.run(0x102a85158, (initializer.heap + 0xf00,), stop=0x102a85174)
+    init_message = [initializer.cpu.reg_read(register) for register in
+                    (UC_ARM64_REG_X0, UC_ARM64_REG_X1, UC_ARM64_REG_X2, UC_ARM64_REG_X3)]
+    if init_message != [initializer.heap + 0xf00, 0x104e93592, init_arg, bundle_arg]:
+        raise RuntimeError('MainPlugin 初始化块的 Objective-C 参数与原生指令不符')
+    initializer.run(0x102a85178, (1,), stop=0x102a85188)
+    if struct.unpack('<Q', initializer.cpu.mem_read(0x1068f6370, 8))[0] != 1:
+        raise RuntimeError('MainPlugin 初始化成功返回未设置条件槽')
+    initializer.run(0x102a85178, (0,), stop=0x102a85188)
+    if struct.unpack('<Q', initializer.cpu.mem_read(0x1068f6370, 8))[0] != 0:
+        raise RuntimeError('MainPlugin 初始化零返回未清空条件槽')
+    # 安装公共分发器后，分别以零和一作为公开合成条件，核对 MainPlugin 的返回值。
+    initializer.run(0x102abb85c, stop=0x102abb86c)
+    if struct.unpack('<Q', initializer.cpu.mem_read(0x1068f6788, 8))[0] != 0x102ae03ac:
+        raise RuntimeError('公共分发器安装点与固定样本不符')
+    plugin_returns = []
+    for gate in (0, 1):
+        initializer.cpu.mem_write(0x1068f6370, struct.pack('<Q', gate))
+        initializer.cpu.reg_write(UC_ARM64_REG_X29, initializer.stack + 0xff000 + 0x60)
+        initializer.run(0x102a84fc8, stop=0x102a85038)
+        initializer.run(0x102a85048, stop=0x102a8504c)
+        plugin_returns.append(initializer.cpu.reg_read(UC_ARM64_REG_X0))
+    if plugin_returns != [0, 0x102ae03ac]:
+        raise RuntimeError('MainPlugin 的条件返回值与原生指令不符')
     return {
         'binary_sha256': EXPECTED_SHA256,
         'entry_to_import_slice': ['0x102b3d39c', '0x102b3d4ac'],
@@ -109,6 +158,17 @@ def inspect(sample):
         'manager_class': 'OpenInterfaceLibrary',
         'manager_init_clears_router_offset_0x28': True,
         'manager_loader_writes_plugin_return_to_router': True,
+        'main_plugin_initializer_class': 'SecurityGuardOpenInitialize',
+        'main_plugin_initializer_selector': 'initialize:withCustomBundlePath:',
+        'main_plugin_initializer_arguments_from_block_offset_0x20': True,
+        'main_plugin_input_capture_slice': ['0x102a84f4c', '0x102a84f50'],
+        'main_plugin_initializer_first_argument_from_input_offset_0x8': True,
+        'main_plugin_gate_write_slice': ['0x102a85178', '0x102a85188'],
+        'main_plugin_dispatcher_install_slice': ['0x102abb85c', '0x102abb86c'],
+        'main_plugin_conditional_return_slice': ['0x102a84fc8', '0x102a85038'],
+        'main_plugin_returns_for_synthetic_gate_0_and_1': [hex(value) for value in plugin_returns],
+        'real_main_plugin_initializer_result_observed': False,
+        'real_plugin_loading_order_observed': False,
         'real_plugin_return_value_observed': False,
         'real_manager_field_or_branch_observed': False,
         'global_slot_target_in_real_initialization_observed': False,
