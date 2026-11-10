@@ -66,6 +66,29 @@ Disassembly of section __TEXT,__text:
 102a715b4: d2800000    	mov	x0, #0x0                ; =0
 102a715b8: d65f03c0    	ret
 
+; Nonempty context fields use a runtime decode/copy path, not only the portable buffer clone.
+; 0x102af1608 checks field length and either creates an empty string object or calls 0x102ae815c.
+102af161c: b9400808    	ldr	w8, [x0, #0x8]
+102af1624: 34000348    	cbz	w8, 0x102af168c
+102af162c: 97ffdacc    	bl	0x102ae815c
+102af1678: aa1503e1    	mov	x1, x21
+102af167c: 97fe03bd    	bl	0x102a72570
+
+; The helper obtains a runtime byte through (1,1,3,0), then XORs each copied byte.
+102ae820c: 52800036    	mov	w22, #0x1
+102ae8210: 52800020    	mov	w0, #0x1
+102ae8214: 52800021    	mov	w1, #0x1
+102ae8218: 52800062    	mov	w2, #0x3
+102ae821c: 52800003    	mov	w3, #0x0
+102ae8228: d63f0100    	blr	x8
+102ae822c: 39372680    	strb	w0, [x20, #0xdc9]
+102ae8234: f9402668    	ldr	x8, [x19, #0x48]
+102ae823c: d63f0100    	blr	x8
+102ae8250: 39772689    	ldrb	w9, [x20, #0xdc9]
+102ae8258: 3868694b    	ldrb	w11, [x10, x8]
+102ae825c: 4a09016b    	eor	w11, w11, w9
+102ae8260: 3828694b    	strb	w11, [x10, x8]
+
 
 Cainiao4iPhone:	file format mach-o arm64
 
