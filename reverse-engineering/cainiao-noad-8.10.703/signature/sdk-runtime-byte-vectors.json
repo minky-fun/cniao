@@ -1,0 +1,9 @@
+{
+  "scope": "fixed native instruction slice with public synthetic inputs",
+  "native_vector_cases": 20,
+  "state_and_byte_match": true,
+  "runtime_initialization_completed": false,
+  "signer_available": false,
+  "random_values_exported": false,
+  "decode_bytes_exported": false
+}
