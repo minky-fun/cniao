@@ -954,3 +954,5 @@ work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signat
 ## 配置设置器上游范围收窄（2026-11-10 续）
 
 `0x102acd7f8` 的可见执行段在 `0x102acd854..0x102acd868` 写全局 `0x106687018`，随后调用 `0x102a693f0`；这是静态指令事实。现有 `sds-sample-appkey-evidence.json` 的 73 次已完成 VM 导出全部属于 `lvm_sds`，其 `observed_commands` 未出现 `(1,26,12,1)`。这只排除当前合成 SDS 切片已执行的导出路径，不能排除其他模块、其他导出或应用启动时机。寻找配置对象应从尚未复现的调用路径继续，不能把 32 位字面量搜索阴性当成 VM 运行时构造命令的证明。
+
+对 `__TEXT,__text` 的 17,864,114 个四字节位置按 AArch64 `BL` 相对位移解码，没有发现目标为 `0x102acd7f8` 的直接调用；这排除了该段内的直接 `BL`，仍允许间接函数指针、尾跳和 VM 宿主桥调用。
