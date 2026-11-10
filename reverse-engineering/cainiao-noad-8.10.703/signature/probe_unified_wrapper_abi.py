@@ -6,7 +6,7 @@ import struct
 from unicorn.arm64_const import (UC_ARM64_REG_X0, UC_ARM64_REG_X1, UC_ARM64_REG_X2,
                                  UC_ARM64_REG_X3, UC_ARM64_REG_X4, UC_ARM64_REG_X5,
                                  UC_ARM64_REG_X8, UC_ARM64_REG_X19, UC_ARM64_REG_X20,
-                                 UC_ARM64_REG_X21, UC_ARM64_REG_X28,
+                                 UC_ARM64_REG_X21, UC_ARM64_REG_X27, UC_ARM64_REG_X28,
                                  UC_ARM64_REG_X29, UC_ARM64_REG_SP)
 
 from probe_native import ARGUMENT_REGISTERS, EXPECTED_SHA256, NativeProbe, read_binary
@@ -69,6 +69,23 @@ def inspect(sample):
     installed = struct.unpack('<Q', probe.cpu.mem_read(0x1068fbe50, 8))[0]
     if installed != 0x102ae03ac:
         raise RuntimeError('MiddleTierPlugin 未将输入函数指针写入 Unified 分发槽')
+    # 类元数据指向 OpenInterfaceLibrary 的 init 与 loadPlugin 实现；分别验证清零和返回值回写。
+    if (bytes(probe.cpu.mem_read(0x10503a331, 21)) != b'OpenInterfaceLibrary\0'
+            or struct.unpack('<Q', probe.cpu.mem_read(0x105e1ed10, 8))[0] != 0x105e1ed38
+            or struct.unpack('<Q', probe.cpu.mem_read(0x105e1ed50, 8))[0] != 0x102bef3c4
+            or bytes(probe.cpu.mem_read(0x104eb2ebb, 36)) != b'loadPlugin:loadDependency:erroInfo:\0'
+            or struct.unpack('<Q', probe.cpu.mem_read(0x105e1edc8, 8))[0] != 0x102bf0ae4):
+        raise RuntimeError('OpenInterfaceLibrary 元数据与固定样本不符')
+    probe.cpu.reg_write(UC_ARM64_REG_X19, manager)
+    probe.run(0x102bef4a0, stop=0x102bef4a4)
+    if struct.unpack('<Q', probe.cpu.mem_read(manager + 0x28, 8))[0] != 0:
+        raise RuntimeError('OpenInterfaceLibrary init 未清空 router 字段')
+    probe.cpu.reg_write(UC_ARM64_REG_X21, manager)
+    probe.cpu.reg_write(UC_ARM64_REG_X27, 1)
+    probe.cpu.reg_write(UC_ARM64_REG_X28, 0x102ae03ac)
+    probe.run(0x102bf1040, stop=0x102bf104c)
+    if struct.unpack('<Q', probe.cpu.mem_read(manager + 0x28, 8))[0] != 0x102ae03ac:
+        raise RuntimeError('OpenInterfaceLibrary 未把插件返回值写入 router 字段')
     return {
         'binary_sha256': EXPECTED_SHA256,
         'entry_to_import_slice': ['0x102b3d39c', '0x102b3d4ac'],
@@ -89,6 +106,10 @@ def inspect(sample):
         'plugin_argument_from_synthetic_manager_offset': '+0x28',
         'plugin_install_slice': ['0x102b6d0b0', '0x102b6d150'],
         'plugin_installs_supplied_pointer': True,
+        'manager_class': 'OpenInterfaceLibrary',
+        'manager_init_clears_router_offset_0x28': True,
+        'manager_loader_writes_plugin_return_to_router': True,
+        'real_plugin_return_value_observed': False,
         'real_manager_field_or_branch_observed': False,
         'global_slot_target_in_real_initialization_observed': False,
         'outer_to_inner_dispatch_identity_proven': False,

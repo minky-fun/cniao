@@ -49,6 +49,10 @@
     "0x102b6d150"
   ],
   "plugin_installs_supplied_pointer": true,
+  "manager_class": "OpenInterfaceLibrary",
+  "manager_init_clears_router_offset_0x28": true,
+  "manager_loader_writes_plugin_return_to_router": true,
+  "real_plugin_return_value_observed": false,
   "real_manager_field_or_branch_observed": false,
   "global_slot_target_in_real_initialization_observed": false,
   "outer_to_inner_dispatch_identity_proven": false,
