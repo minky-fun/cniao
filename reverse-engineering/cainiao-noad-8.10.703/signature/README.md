@@ -1006,3 +1006,16 @@ work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signat
 `0x1068f9ea4` 的直接写入点 `0x102aec61c` 位于 `(1,8,1,0)` 调用之后；另一个 `#0xea4` 写入点 `0x102adb680` 的 ADRP 基址是 **`0x1068f8000`**，不是同一字节，不能仅按偏移合并。生成字节的片段读取 32 位状态 `0x1068f7c28`，偶数时按 `5*state+7`、奇数时按 `3*state+0x13` 更新（32 位回绕，结果全一时加一），再计算 `((newState + arc4random()) & 0x7f) + 0x3c`。`verify_sdk_runtime_byte.py` 在固定 IPA 的真实 ARM64 片段上用 20 组公开状态/随机输入核对该公式，均一致；证据为 `sdk-runtime-byte-vectors.json`，不输出任何结果字节。该公式可以移植，但**实际调用顺序与 SDK 字段尚未还原**，20 组局部向量不构成可用签名。
 
 `portable_sdk_seed.ts` 已实现这一局部 32 位更新和字节计算。严格 TypeScript 编译后，`verify_sdk_runtime_byte.py --portable-seed <编译后的 JS>` 用同一 20 组向量比较 TS 与真实原生片段，全部一致。它只接受明确的 uint32 状态和随机输入，不生成随机数，也不推测初始化状态；当前未接入小组件。上述证据中的 `portable_typescript_match` 记录此对照。
+
+### SDK 缓冲区复制与异或
+
+固定样本中的 `0x102ae815c` 对有效缓冲区调用对象 `+0x48` 的克隆方法，然后对副本逐字节异或缓存于 `0x1068f9dc9` 的字节；原缓冲区不变。`portable_sdk_decode.ts` 只接收调用方明确提供的缓存字节，调用已经逐项验证的 `portable_buffer.ts` 克隆方法，不自行假设 `(1,1,3,0)` 已完成真实初始化。空对象、空数据、零长度或长度超过容量的返回分支也已对照。
+
+严格编译后运行：
+
+```sh
+node /Users/minkyyang/Projects/Minky/MinkyCode/node_modules/.ignored_typescript/lib/tsc.js --strict --target ES2022 --module commonjs --outDir work/signature-analysis/portable-build reverse-engineering/cainiao-noad-8.10.703/signature/portable_sdk_decode.ts
+work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signature/verify_portable_sdk_decode.py reverse-engineering/cainiao-noad-8.10.703/Cainiao_8.10.703_NoAd.ipa work/signature-analysis/portable-build/portable_buffer.js work/signature-analysis/portable-build/portable_sdk_decode.js
+```
+
+`verify_portable_sdk_decode.py` 在固定 IPA 的真实 ARM64 函数与 TS 函数间比较 20 组公开合成缓冲区的返回指针、堆分配和全部堆字节，结果一致。缓存字节由测试显式置入；**真实运行时何时生成该字节、如何初始化相关 SDK 对象及最终 x-sign 尚未复现**。因此此模块仍不能接入小组件作为可用签名器。

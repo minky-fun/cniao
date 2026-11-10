@@ -2,6 +2,7 @@
 const fs = require('node:fs')
 const {bufferCall, stringCall, stringEntries} = require(require('node:path').resolve(process.argv[2]))
 const standard = process.argv[3] ? require(require('node:path').resolve(process.argv[3])) : undefined
+const sdk = process.argv[4] ? require(require('node:path').resolve(process.argv[4])) : undefined
 let pending = ''
 
 /** Read one bounded message; parent EOF terminates the worker without saving state. */
@@ -71,6 +72,7 @@ function execute(request) {
     return standard.planLoad(request.arguments.map(BigInt), memory)
   }
   if (standard && Object.values(standard.standardEntries).includes(entry)) return standard.standardCall(entry, request.arguments.map(BigInt), BigInt(request.stack), memory, heap)
+  if (sdk && entry === 0x102ae815cn) return sdk.decodeSdkBuffer(BigInt(request.arguments[0]), Number(request.arguments[1]), memory, heap)
   const operation = Object.values(stringEntries).includes(entry) ? stringCall : bufferCall
   return operation(entry, request.arguments.map(BigInt), memory, heap)
 }

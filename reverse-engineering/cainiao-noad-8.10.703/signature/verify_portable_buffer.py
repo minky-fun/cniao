@@ -30,11 +30,12 @@ MASK64 = (1 << 64) - 1
 class BufferWorker:
     """对 TS 仅暴露明确堆适配器与有界 guest 访存，协议只通过内存管道传递。"""
 
-    def __init__(self, compiled, node, standard=None):
+    def __init__(self, compiled, node, standard=None, sdk=None):
         """加载明确本地模块，不继承可打印私密参数的 stderr。"""
         self.process = subprocess.Popen([node, str(Path(__file__).with_name('buffer_worker.cjs')),
                                          str(Path(compiled).resolve(strict=True)),
-                                         *([str(Path(standard).resolve(strict=True))] if standard else [])],
+                                         *([str(Path(standard).resolve(strict=True))] if standard else ([] if sdk is None else [''])),
+                                         *([str(Path(sdk).resolve(strict=True))] if sdk else [])],
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         stderr=subprocess.DEVNULL, text=True, bufsize=1)
 
