@@ -1077,4 +1077,6 @@ ObjC 元数据进一步把管理方法 `0x102bf0ae4` 确认为 `OpenInterfaceLib
 
 块对象的第一个业务参数还能往前追一层：`MainPlugin initializePlugin:` 的传入 `x2` 指向的对象在 `0x102a84f4c` 被读取 `+0x8`，保存到 `x20`，再由 `0x102a84fa8` 捕获到块对象 `+0x28`；因此它就是上述 `initialize:withCustomBundlePath:` 的 `x2` 参数。探针对这两条原生片段使用公开合成指针核对了取值和捕获。`x3` 对应的另一捕获值来自 `0x102a84f50..0x102a84f7c` 的条件 Objective-C 路径及后续 retain；该路径尚未执行到真实对象。`MainPlugin` 输入对象本身由谁构造，仍待追踪。
 
+管理器 `loadPlugin:loadDependency:erroInfo:` 在 `0x102bf0fb0` 依据此前 `isEqualToString:` 的返回值分支。返回非零时，它在栈上构造三个指针并作为 `performSelector:withObject:` 的对象参数：依次来自管理器 `+0x28`、`+0x18`、`+0x20`；后两项经过 Objective-C retain。探针分别在两次 retain 调用前停止，以公开合成返回值继续，核对 `0x102bf0fac..0x102bf0ffc` 的最终记录布局。若这条分支实际用于 `MainPlugin`，其初始化第一个业务参数便来自管理器 `+0x18`。目前**未观测**真实插件的分支选择、管理器各字段的实际值或 retain 的真实返回，因此不能把这条条件来源当成已完成的初始化链。
+
 同一探针确认 `0x102abb85c..0x102abb86c` 把公共分发器 `0x102ae03ac` 安装到 `0x1068f6788`。再以公开合成的条件槽 0/1 分别执行 `MainPlugin` 返回片段 `0x102a84fc8..0x102a85038`，其返回值分别为空指针和 `0x102ae03ac`。由此可知 `MainPlugin` 是管理器 `+0x28` 的**条件来源之一**，但真实条件值、插件加载顺序、其他插件返回值及真实管理器字段仍未观测。上述步骤更新于 `unified-wrapper-abi-evidence.json`，不能据此认定外层 Unified 路由或本地签名已可用。

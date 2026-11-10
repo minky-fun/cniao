@@ -64,6 +64,28 @@ def inspect(sample):
         raise RuntimeError('插件调用点的 selector 内容与固定样本不符')
     if message_args != [plugin, 0x104eea78c, 0x104e937ba, 0x102ae03ac]:
         raise RuntimeError('插件管理器的直接分支未传递已核对的 selector 与函数指针')
+    # 另一条分支经两次 Objective-C retain；只以公开合成返回值逐段核对记录布局。
+    record_probe = NativeProbe(read_binary(sample))
+    record_manager, record_plugin = record_probe.heap + 0x1200, record_probe.heap + 0x1400
+    first_field, second_field = record_probe.heap + 0x1600, record_probe.heap + 0x1800
+    record_probe.cpu.mem_write(record_manager + 0x18,
+                               struct.pack('<QQQ', first_field, second_field, 0x102ae03ac))
+    record_probe.cpu.reg_write(UC_ARM64_REG_X21, record_manager)
+    record_probe.cpu.reg_write(UC_ARM64_REG_X20, record_plugin)
+    record_probe.cpu.reg_write(UC_ARM64_REG_X28, 1)
+    record_probe.run(0x102bf0fac, stop=0x102bf0fc8)
+    if (record_probe.cpu.reg_read(UC_ARM64_REG_X0) != first_field
+            or struct.unpack('<Q', record_probe.cpu.mem_read(record_probe.stack + 0xff000 + 0x50, 8))[0] != 0x102ae03ac):
+        raise RuntimeError('管理器三指针分支首个字段与原生指令不符')
+    record_probe.run(0x102bf0fcc, (first_field,), stop=0x102bf0fd8)
+    if record_probe.cpu.reg_read(UC_ARM64_REG_X0) != second_field:
+        raise RuntimeError('管理器三指针分支第二字段与原生指令不符')
+    record_probe.run(0x102bf0fdc, (second_field,), stop=0x102bf0ffc)
+    record_pointer = record_probe.cpu.reg_read(UC_ARM64_REG_X3)
+    if (record_pointer != record_probe.stack + 0xff000 + 0x50
+            or struct.unpack('<QQQ', record_probe.cpu.mem_read(record_pointer, 24)) !=
+            (0x102ae03ac, first_field, second_field)):
+        raise RuntimeError('管理器三指针记录布局与原生指令不符')
     # 独立执行目标方法至写入之后，不模拟 Objective-C performSelector 的返回行为。
     probe.run(0x102b6d0b0, (plugin, message_args[2], message_args[3]), stop=0x102b6d150)
     installed = struct.unpack('<Q', probe.cpu.mem_read(0x1068fbe50, 8))[0]
@@ -153,6 +175,11 @@ def inspect(sample):
         'plugin_manager_direct_branch_slice': ['0x102bf0fac', '0x102bf0ffc'],
         'plugin_selector': 'initializePlugin:',
         'plugin_argument_from_synthetic_manager_offset': '+0x28',
+        'plugin_manager_record_branch_slices': [
+            ['0x102bf0fac', '0x102bf0fc8'], ['0x102bf0fcc', '0x102bf0fd8'],
+            ['0x102bf0fdc', '0x102bf0ffc']],
+        'plugin_manager_record_fields_if_branch_taken': ['manager+0x28', 'manager+0x18', 'manager+0x20'],
+        'real_plugin_manager_record_branch_observed': False,
         'plugin_install_slice': ['0x102b6d0b0', '0x102b6d150'],
         'plugin_installs_supplied_pointer': True,
         'manager_class': 'OpenInterfaceLibrary',

@@ -44,6 +44,26 @@
   ],
   "plugin_selector": "initializePlugin:",
   "plugin_argument_from_synthetic_manager_offset": "+0x28",
+  "plugin_manager_record_branch_slices": [
+    [
+      "0x102bf0fac",
+      "0x102bf0fc8"
+    ],
+    [
+      "0x102bf0fcc",
+      "0x102bf0fd8"
+    ],
+    [
+      "0x102bf0fdc",
+      "0x102bf0ffc"
+    ]
+  ],
+  "plugin_manager_record_fields_if_branch_taken": [
+    "manager+0x28",
+    "manager+0x18",
+    "manager+0x20"
+  ],
+  "real_plugin_manager_record_branch_observed": false,
   "plugin_install_slice": [
     "0x102b6d0b0",
     "0x102b6d150"
