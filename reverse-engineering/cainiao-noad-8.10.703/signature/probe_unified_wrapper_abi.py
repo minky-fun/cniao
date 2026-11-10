@@ -8,11 +8,11 @@ from unicorn.arm64_const import (UC_ARM64_REG_X0, UC_ARM64_REG_X1, UC_ARM64_REG_
                                  UC_ARM64_REG_X8, UC_ARM64_REG_X19, UC_ARM64_REG_X21,
                                  UC_ARM64_REG_X29, UC_ARM64_REG_SP)
 
-from probe_native import EXPECTED_SHA256, NativeProbe, read_binary
+from probe_native import ARGUMENT_REGISTERS, EXPECTED_SHA256, NativeProbe, read_binary
 
 
 def inspect(sample):
-    """核对内层包装双指针 payload 和外层全局分发所用的独立栈对象。"""
+    """核对内层 payload、外层栈对象及公共十进制分发器的原生 ABI。"""
     probe = NativeProbe(read_binary(sample))
     pair = probe.heap + 0x300
     first, second, error = probe.heap + 0x500, probe.heap + 0x700, probe.heap + 0x900
@@ -42,6 +42,11 @@ def inspect(sample):
     if (outer.cpu.reg_read(UC_ARM64_REG_SP), outer_command, outer_input, outer_output, outer_pair) != (
             stack, 0x11eba, stack + 0x1e8, stack + 0x1e0, (stack + 0xd0, stack + 0x1b0)):
         raise RuntimeError('Unified 外层命令或栈内双指针对象与原生指令不符')
+    # 单独执行已确认的公共十进制分发器；不把它冒充为该全局槽的实测值。
+    outer.run(0x102ae03ac, (outer_command, outer_input, outer_output), stop=0x102aa973c)
+    forwarded = [outer.cpu.reg_read(register) for register in ARGUMENT_REGISTERS]
+    if forwarded != [7, 34, 2, 1, outer_input, outer_output]:
+        raise RuntimeError('Unified 外层命令经公共分发器拆分后的 ABI 不符')
     return {
         'binary_sha256': EXPECTED_SHA256,
         'entry_to_import_slice': ['0x102b3d39c', '0x102b3d4ac'],
@@ -54,6 +59,10 @@ def inspect(sample):
         'outer_command': hex(outer_command),
         'outer_input_pair_stack_offsets': ['sp+0xd0', 'sp+0x1b0'],
         'outer_output_stack_offset': 'sp+0x1e0',
+        'common_dispatcher_slice': ['0x102ae03ac', '0x102aa973c'],
+        'common_dispatcher_forwarded_command': forwarded[:4],
+        'common_dispatcher_preserved_payload_and_output': True,
+        'global_slot_0x1068fbe50_target_observed': False,
         'outer_to_inner_dispatch_identity_proven': False,
         'full_wrapper_or_real_unified_initialization_executed': False,
         'signer_available': False,

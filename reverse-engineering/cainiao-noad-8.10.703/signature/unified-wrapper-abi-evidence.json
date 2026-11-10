@@ -27,6 +27,18 @@
     "sp+0x1b0"
   ],
   "outer_output_stack_offset": "sp+0x1e0",
+  "common_dispatcher_slice": [
+    "0x102ae03ac",
+    "0x102aa973c"
+  ],
+  "common_dispatcher_forwarded_command": [
+    7,
+    34,
+    2,
+    1
+  ],
+  "common_dispatcher_preserved_payload_and_output": true,
+  "global_slot_0x1068fbe50_target_observed": false,
   "outer_to_inner_dispatch_identity_proven": false,
   "full_wrapper_or_real_unified_initialization_executed": false,
   "signer_available": false
