@@ -120,6 +120,32 @@ def inspect(sample):
     if (condition_probe.cpu.reg_read(UC_ARM64_REG_X1) != 0x104e9d154
             or condition_probe.cpu.reg_read(UC_ARM64_REG_X2) != 0x105754d38):
         raise RuntimeError('插件管理器分支未比较元信息名称与 Main')
+    # MainPlugin 的 getMetaInfo 仅执行至首个 Objective-C 调用，再单独核对字典首项的原生准备指令。
+    metadata_probe = NativeProbe(read_binary(sample))
+    method_name, _, method_target = struct.unpack(
+        '<QQQ', metadata_probe.cpu.mem_read(0x105e06700 + 8, 24))
+    if (struct.unpack('<Q', metadata_probe.cpu.mem_read(0x105e066d0, 8))[0] != 0x1050391dc
+            or bytes(metadata_probe.cpu.mem_read(0x1050391dc, 11)) != b'MainPlugin\0'
+            or bytes(metadata_probe.cpu.mem_read(method_name, 12)) != b'getMetaInfo\0'
+            or method_target != 0x102a84558):
+        raise RuntimeError('MainPlugin getMetaInfo 的 Objective-C 元数据与固定样本不符')
+    metadata_probe.run(0x102a84558, (metadata_probe.heap + 0x2000,), stop=0x102a84a1c)
+    if (bytes(metadata_probe.cpu.mem_read(0x1068f639e, 5)) != b'Main\0'
+            or bytes(metadata_probe.cpu.mem_read(0x1068f63a4, 5)) != b'name\0'):
+        raise RuntimeError('MainPlugin 元信息解码的 name/Main 字符串与固定样本不符')
+    metadata_probe.run(0x102a84d64, stop=0x102a84d84)
+    metadata_stack = metadata_probe.stack + 0xff000
+    if (struct.unpack('<Q', metadata_probe.cpu.mem_read(metadata_stack + 0x28, 8))[0] != 0x10574e5f8
+            or struct.unpack('<Q', metadata_probe.cpu.mem_read(metadata_stack + 0x48, 8))[0] != 0x10574e618):
+        raise RuntimeError('MainPlugin 元信息字典首项的键值指针不符')
+    metadata_probe.run(0x102a84e00, stop=0x102a84e10)
+    dictionary_selector = struct.unpack('<Q', metadata_probe.cpu.mem_read(0x106222da0, 8))[0]
+    if (bytes(metadata_probe.cpu.mem_read(dictionary_selector, 37)) !=
+            b'dictionaryWithObjects:forKeys:count:\0'
+            or [metadata_probe.cpu.reg_read(register) for register in
+                (UC_ARM64_REG_X2, UC_ARM64_REG_X3, UC_ARM64_REG_X4)] !=
+            [metadata_stack + 0x48, metadata_stack + 0x28, 4]):
+        raise RuntimeError('MainPlugin 元信息字典的数组与计数参数不符')
     # 独立执行目标方法至写入之后，不模拟 Objective-C performSelector 的返回行为。
     probe.run(0x102b6d0b0, (plugin, message_args[2], message_args[3]), stop=0x102b6d150)
     installed = struct.unpack('<Q', probe.cpu.mem_read(0x1068fbe50, 8))[0]
@@ -216,6 +242,9 @@ def inspect(sample):
         'plugin_manager_record_field_names': ['router', 'authCode', 'customBundlePath'],
         'plugin_manager_record_branch_metadata_key': 'name',
         'plugin_manager_record_branch_metadata_value': 'Main',
+        'main_plugin_metadata_first_prepared_entry': {'name': 'Main'},
+        'main_plugin_metadata_decode_slice': ['0x102a84558', '0x102a84a1c'],
+        'main_plugin_metadata_dictionary_call_executed': False,
         'real_plugin_metadata_observed': False,
         'manager_field_getter_slices': [
             ['0x102bf3140', '0x102bf3150'], ['0x102bf3248', '0x102bf325c']],

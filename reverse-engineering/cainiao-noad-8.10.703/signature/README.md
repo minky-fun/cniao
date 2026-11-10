@@ -1083,4 +1083,6 @@ ObjC 元数据进一步把管理方法 `0x102bf0ae4` 确认为 `OpenInterfaceLib
 
 该分支比较的常量也已核对：固定 IPA 的解码片段将 `0x1068ff66b` 写为 `name`、`0x1068ff671` 写为 `Main`，对应的常量字符串对象分别作为 `objectForKeyedSubscript:` 的键和 `isEqualToString:` 的比较值。管理器先对插件执行 `getMetaInfo`，再取其 `name` 与 `Main` 比较；比较结果非零时才传上述三指针记录。这证明了**分支判定的代码和常量**，尚未执行真实插件的 `getMetaInfo`，所以仍不把实际分支结果写成已观测事实。
 
+对 `MainPlugin getMetaInfo` 的类方法表及原生代码再核对：从 `0x102a84558` 执行到首个 Objective-C 调用前，解码得到 `Main` 和 `name`；独立执行 `0x102a84d64..0x102a84d84`，确认准备好的字典首项键指针指向 `name`、值指针指向 `Main`。`0x102a84e00..0x102a84e10` 把这两组数组和条目数 4 传给 `dictionaryWithObjects:forKeys:count:`。这把 `MainPlugin` 自身的元信息构造代码与管理器 `name == Main` 的分支接上了；探针没有跨越中间 Objective-C 调用或实际构造字典，仍不能把真实运行时比较结果写成已观测成功。
+
 同一探针确认 `0x102abb85c..0x102abb86c` 把公共分发器 `0x102ae03ac` 安装到 `0x1068f6788`。再以公开合成的条件槽 0/1 分别执行 `MainPlugin` 返回片段 `0x102a84fc8..0x102a85038`，其返回值分别为空指针和 `0x102ae03ac`。由此可知 `MainPlugin` 是管理器 `+0x28` 的**条件来源之一**，但真实条件值、插件加载顺序、其他插件返回值及真实管理器字段仍未观测。上述步骤更新于 `unified-wrapper-abi-evidence.json`，不能据此认定外层 Unified 路由或本地签名已可用。

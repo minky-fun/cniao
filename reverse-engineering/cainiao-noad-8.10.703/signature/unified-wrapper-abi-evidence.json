@@ -70,6 +70,14 @@
   ],
   "plugin_manager_record_branch_metadata_key": "name",
   "plugin_manager_record_branch_metadata_value": "Main",
+  "main_plugin_metadata_first_prepared_entry": {
+    "name": "Main"
+  },
+  "main_plugin_metadata_decode_slice": [
+    "0x102a84558",
+    "0x102a84a1c"
+  ],
+  "main_plugin_metadata_dictionary_call_executed": false,
   "real_plugin_metadata_observed": false,
   "manager_field_getter_slices": [
     [
