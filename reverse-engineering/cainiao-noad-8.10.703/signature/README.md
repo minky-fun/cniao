@@ -1054,3 +1054,13 @@ work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signat
 ### 仍缺失（最早输入）
 
 发出 `(1,26,12,1)` 的 VM 导出或前置路径尚未定位。`unifiedsec` 导出 1 的 `+0xd4` 空基址故障是当前实验的具体停止点，下一步须先核对该导出的真实调用方和参数来源；不能凭模块名称推断它会在 Unified 初始化期间发出目标命令。探针的合成注册回调只记录不执行。未生成可用 x-sign；小组件与安装包未修改。
+
+### Unified 导出项的宿主包装参数
+
+`probe_unified_wrapper_abi.py` 在摘要锁定的 IPA 上执行两段原生指令：从 `0x102b3d39c` 到导入调用 `0x102b3d4ac`，确认包装器把入口 `x0/x1` 分别保存至 `x21/x19`；再从导入调用之后的 `0x102b3d4b0` 执行至分发指令 `0x102b3d528`。后段使用两个不同的公开合成指针，确认发送的命令是 `(7,1,2,0)`，`x4` 指向由入口对象前两个 8 字节字段构成的双指针 payload，`x5` 保留原错误指针。结果见 `unified-wrapper-abi-evidence.json`，复现命令：
+
+```sh
+work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signature/probe_unified_wrapper_abi.py reverse-engineering/cainiao-noad-8.10.703/Cainiao_8.10.703_NoAd.ipa
+```
+
+这修正了上文直接调用 `lvm_unifiedsec` 导出项 1 时沿用 SDS 的 `(sdk_context, error)` 形状：该调用是明确的负例，**不是** `0x102b3d39c` 所传 payload 的复现。接下来须追包装器入口对象两个字段的真实构造与调用方，再检验它们如何进入模块导出项。上述两段指令测试没有跨过中间导入，也没有完成 Unified 初始化或签名。

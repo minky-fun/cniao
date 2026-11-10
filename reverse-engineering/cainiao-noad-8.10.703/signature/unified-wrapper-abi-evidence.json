@@ -1,0 +1,22 @@
+{
+  "binary_sha256": "d305a955a56094e30bc693249e455fdae9fd8ba04cc2ec66e573ca02bb0e5b61",
+  "entry_to_import_slice": [
+    "0x102b3d39c",
+    "0x102b3d4ac"
+  ],
+  "post_import_to_dispatch_slice": [
+    "0x102b3d4b0",
+    "0x102b3d528"
+  ],
+  "command": [
+    7,
+    1,
+    2,
+    0
+  ],
+  "payload_matches_input_pair": true,
+  "error_pointer_forwarded": true,
+  "synthetic_dispatch_table_target": true,
+  "full_wrapper_or_real_unified_initialization_executed": false,
+  "signer_available": false
+}
