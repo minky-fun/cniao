@@ -52,6 +52,7 @@ class LLCInitProbe(RouterInitProbe):
         self.state_files = {}
         self.closed_state_files = {}
         self.file_modes = {}
+        self.read_state_files = {}
         self.state_dirs = {STATE_ROOT}
         self.open_dirs = {}
         self.bridge_sites = {}
@@ -122,7 +123,8 @@ class LLCInitProbe(RouterInitProbe):
                     or (len(parts) == 3 and parts[1] == b'tmp' and parts[2].isdigit())
                     or (len(parts) == 3 and parts[1].isdigit()
                         and len(parts[2].split(b'@')) == 2 and all(part.isdigit() and part for part in parts[2].split(b'@'))))
-            elif return_address in (0x102ab0518, 0x102ab22b4, 0x102a681b4, 0x102a68230):
+            elif return_address in (0x102ab0518, 0x102ab22b4, 0x102a681b4, 0x102a68230,
+                                    0x102a97304, 0x102ab0c48):
                 # readdir 得到的名称拼接后再次 stat；只接受合成根下无跳转的路径。
                 state_path = state_path and checked_path.startswith(STATE_ROOT + b'/')
             else:
@@ -147,7 +149,9 @@ class LLCInitProbe(RouterInitProbe):
                               or (return_address == 0x102ab0ec8 and b == stack_pointer + 0x28)
                               or (return_address == 0x102ab0518 and b == stack_pointer + 0x18)
                               or (return_address in (0x102ab22b4, 0x102a681b4, 0x102a68230)
-                                  and b == stack_pointer + 0x10))
+                                  and b == stack_pointer + 0x10)
+                              or (return_address == 0x102a97304 and b == stack_pointer + 0x10))
+                known_call = known_call or (return_address == 0x102ab0c48 and b == stack_pointer + 0x38)
                 if not known_call or (checked_path in self.closed_state_files and checked_path not in self.file_modes):
                     self.unmodeled_stat_shape = {'return_address': hex(return_address), 'known_call': known_call,
                                                  'known_mode': checked_path in self.file_modes}
@@ -172,7 +176,13 @@ class LLCInitProbe(RouterInitProbe):
         if name == '_mkdir' and return_address in (0x102aafb38, 0x102ab2190, 0x102ab0de4,
                                                   0x102ab22c4, 0x102a681c4, 0x102a68240):
             expected_mode = 0o777 if return_address == 0x102aafb38 else 0o755
-            if self.synthetic_state_path is None or self.cstring(a) != self.synthetic_state_path or b != expected_mode:
+            requested_path = self.cstring(a)
+            allowed_trailing_slash = (return_address in (0x102a681c4, 0x102a68240)
+                                      and self.synthetic_state_path is not None
+                                      and requested_path == self.synthetic_state_path + b'/')
+            if (self.synthetic_state_path is None
+                    or (requested_path != self.synthetic_state_path and not allowed_trailing_slash)
+                    or b != expected_mode):
                 raise RuntimeError('mkdir 请求与已核对的合成状态路径或模式不符')
             self.synthetic_state_mkdir_calls += 1
             self.state_dirs.add(self.synthetic_state_path)
@@ -267,6 +277,34 @@ class LLCInitProbe(RouterInitProbe):
             cpu.reg_write(ARGUMENT_REGISTERS[0], handle)
             cpu.reg_write(UC_ARM64_REG_PC, return_address)
             return
+        if name == '_fopen' and return_address == 0x102a972e8:
+            path, mode = self.cstring(a), self.cstring(b)
+            if not path.startswith(STATE_ROOT + b'/') or mode not in (b'r', b'rb'):
+                raise RuntimeError('只读 fopen 请求超出合成状态目录或已解码模式')
+            if path in self.closed_state_files:
+                handle = self.allocate(16)
+                self.read_state_files[handle] = {'path': path, 'position': 0}
+                result = handle
+            else:
+                if self.errno_slot is None:
+                    raise RuntimeError('只读 fopen 缺少 guest errno 槽')
+                cpu.mem_write(self.errno_slot, struct.pack('<I', 2))
+                result = 0
+            cpu.reg_write(ARGUMENT_REGISTERS[0], result)
+            cpu.reg_write(UC_ARM64_REG_PC, return_address)
+            return
+        if name == '_fread' and cpu.reg_read(ARGUMENT_REGISTERS[3]) in self.read_state_files:
+            handle = cpu.reg_read(ARGUMENT_REGISTERS[3])
+            if b == 0 or b * c > 0x1000000:
+                raise RuntimeError('合成状态文件 fread 长度超限')
+            file = self.read_state_files[handle]
+            data = self.closed_state_files[file['path']]
+            raw = data[file['position']:file['position'] + b * c]
+            cpu.mem_write(a, bytes(raw))
+            file['position'] += len(raw)
+            cpu.reg_write(ARGUMENT_REGISTERS[0], len(raw) // b)
+            cpu.reg_write(UC_ARM64_REG_PC, return_address)
+            return
         if name == '_fwrite' and return_address == 0x102a66bf8:
             handle = cpu.reg_read(ARGUMENT_REGISTERS[3])
             if handle not in self.state_files or b * c > 0x1000000:
@@ -282,6 +320,11 @@ class LLCInitProbe(RouterInitProbe):
         if name == '_fclose' and return_address == 0x102a66c14 and a in self.state_files:
             file = self.state_files.pop(a)
             self.closed_state_files[file['path']] = file['data']
+            cpu.reg_write(ARGUMENT_REGISTERS[0], 0)
+            cpu.reg_write(UC_ARM64_REG_PC, return_address)
+            return
+        if name == '_fclose' and a in self.read_state_files:
+            del self.read_state_files[a]
             cpu.reg_write(ARGUMENT_REGISTERS[0], 0)
             cpu.reg_write(UC_ARM64_REG_PC, return_address)
             return

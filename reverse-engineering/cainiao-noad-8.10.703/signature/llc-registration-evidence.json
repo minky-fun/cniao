@@ -5,9 +5,9 @@
   "llc_handler": "0x102ab4068",
   "path_object_handler": "0x102aed450",
   "sdk_context_global_linked_from_slice": true,
-  "synthetic_state_stat_calls": 7,
-  "synthetic_state_stat_hits": 3,
-  "synthetic_state_mkdir_calls": 4,
+  "synthetic_state_stat_calls": 8,
+  "synthetic_state_stat_hits": 4,
+  "synthetic_state_mkdir_calls": 6,
   "unmodeled_stat_shape": null,
   "llc_handler_entered": true,
   "llc_handler_returned": false,
@@ -250,11 +250,21 @@
     "returned_opaque_value_not_exported": true
   },
   "execution_boundary": {
-    "kind": "runtime_stop",
-    "error": "mkdir 请求与已核对的合成状态路径或模式不符",
-    "pc": "0x104431514",
-    "import": "_mkdir",
-    "return_address": "0x102a681c4"
+    "kind": "unmapped_memory",
+    "error": "Invalid memory read (UC_ERR_READ_UNMAPPED)",
+    "pc": "0x102a64688",
+    "fault": {
+      "native_pc": "0x102a64688",
+      "address": "0x8",
+      "bytes": 4
+    },
+    "return_address": "0x102a64680",
+    "registers": [
+      "0x21079cb90",
+      "0x7000fe718",
+      "0x1068f8348",
+      "0x104822ff5"
+    ]
   },
   "last_vm_status": null,
   "last_vm_diagnostic": null,
