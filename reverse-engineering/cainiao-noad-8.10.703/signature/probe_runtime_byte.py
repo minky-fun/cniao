@@ -6,6 +6,7 @@
 写入代码调用的是 _arc4random；本流程未到达该写入点。
 """
 import argparse
+from collections import Counter
 import json
 import plistlib
 import struct
@@ -35,6 +36,7 @@ WRITE_SITE = 0x102ae98a4        # strb 写入 [x23+0xea5]
 READER_ENTER = 0x102ae8200      # 读取方函数（状态机内）
 READ_DISPATCH = 0x102ae8228     # (1,1,3,0) 分发点
 MACHINE_ENTER = STATE_MACHINE
+VM_DISPATCH_BRIDGE = 0x102a9271c  # invokeFuncBridgeLVMBridge 的真实实现（VM 原生命令调用）
 
 SITE_NAMES = {
     WRITE_BRANCH: 'write_branch_index_e1',
@@ -44,6 +46,7 @@ SITE_NAMES = {
     READER_ENTER: 'reader_enter',
     READ_DISPATCH: 'read_dispatch_113',
     MACHINE_ENTER: 'state_machine_enter',
+    VM_DISPATCH_BRIDGE: 'vm_dispatch_bridge',
 }
 
 
@@ -57,6 +60,8 @@ class RuntimeByteProbe(LLCInitProbe):
         self.machine_entered = 0
         self.command_113_observed = 0
         self.command_113_bytes = []
+        self.vm_bridge_commands = Counter()
+        self.vm_bridge_callers = Counter()
 
     def on_instruction(self, cpu, address, size, context):
         """记录固定代码站点和分发时的全局字节，保留父类的执行与边界模型。"""
@@ -65,6 +70,12 @@ class RuntimeByteProbe(LLCInitProbe):
             if command == (1, 1, 3, 0):
                 self.command_113_observed += 1
                 self.command_113_bytes.append(struct.unpack('<B', cpu.mem_read(0x1068f9ea5, 1))[0])
+        if address == VM_DISPATCH_BRIDGE:
+            request = cpu.reg_read(ARGUMENT_REGISTERS[0])
+            if request:
+                ids = struct.unpack('<3QI', cpu.mem_read(request, 28))
+                self.vm_bridge_commands[ids] += 1
+            self.vm_bridge_callers[hex(cpu.reg_read(UC_ARM64_REG_X30))] += 1
         if address in SITE_NAMES:
             record = {'site': SITE_NAMES[address]}
             if address == MACHINE_ENTER:
@@ -127,6 +138,24 @@ def inspect(sample):
         if llc_load['load_status'] != 0:
             raise RuntimeError('lvm_llc_core 独立加载失败')
         probe.module_routes[(2, 6, 22, 0)] = (llc_engine, binding[0]['index'], 'lvm_llc_core')
+        # 实验：按切片对 SDS 的同一包装 ABI，用 SDK 上下文运行 unifiedsec 的业务导出 66070102，
+        # 观察 VM 是否发出 (1,26,12,1)。这是真实原生 VM 执行，参数沿用切片既有模式。
+        unified_source, unified_length = 0x10669a7c8, 34317
+        unified_engine, unified_load = load_module(probe, unified_source, unified_length, 'lvm_unifiedsec')
+        if unified_load['load_status'] != 0:
+            raise RuntimeError('lvm_unifiedsec 独立加载失败')
+        unified_args, unified_error, unified_output = (probe.allocate(size) for size in (16, 8, 8))
+        probe.cpu.mem_write(unified_args, struct.pack('<QQ', sdk_context, unified_error))
+        unified_status = None
+        try:
+            unified_status = probe.run(0x102a518ec, (unified_engine, 1, unified_args, 2, unified_output))
+        except MissingCommand:
+            unified_status = 'missing_command:' + str(probe.missing_command)
+        except UcError:
+            unified_status = {'kind': 'unmapped_memory', 'fault': probe.memory_fault,
+                              'pc': hex(probe.cpu.reg_read(UC_ARM64_REG_PC))}
+        except RuntimeError as stopped:
+            unified_status = 'runtime_stop:' + str(stopped)
         probe.native_routes[(1, 34, 13, 0)] = HANDLER_LLC
         probe.native_routes[(1, 1, 8, 0)] = HANDLER_PATH_OBJECT
         probe.native_routes[(1, 36, 1, 0)] = 0x102a73328
@@ -154,6 +183,12 @@ def inspect(sample):
             'state_machine_entered': probe.machine_entered,
             'command_113_observed': probe.command_113_observed,
             'command_113_bytes': probe.command_113_bytes,
+            'vm_bridge_command_counts': [{'ids': list(ids), 'count': count}
+                                         for ids, count in sorted(probe.vm_bridge_commands.items())],
+            'vm_bridge_caller_counts': dict(sorted(probe.vm_bridge_callers.items())),
+            'callback_target_126121_count': probe.observed_commands.count([1, 26, 12, 1]),
+            'callback_state_machine_command_count': probe.observed_commands.count([1, 32, 12, 0]),
+            'unifiedsec_export1_status': unified_status,
             'byte_sites': probe.byte_sites,
             'runtime_byte_at_stop': runtime_byte,
             'execution_boundary': boundary,
