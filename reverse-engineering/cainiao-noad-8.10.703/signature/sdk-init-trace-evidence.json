@@ -1,0 +1,46 @@
+{
+  "boundary": {
+    "kind": "UcError",
+    "pc": "0x102a64688",
+    "fault": {
+      "native_pc": "0x102a64688",
+      "address": "0x8",
+      "bytes": 4
+    }
+  },
+  "trace": [
+    {
+      "site": "ctor_entry",
+      "x30": "0x300000100",
+      "register_nonzero": [
+        false,
+        false,
+        true,
+        false,
+        false,
+        true
+      ],
+      "stack_nonzero": [
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "site": "0x102ab4068",
+      "argument_nonzero": true,
+      "x30": "0x102b92340"
+    },
+    {
+      "site": "0x102a66ca8",
+      "argument_nonzero": true,
+      "x30": "0x102b92340"
+    },
+    {
+      "site": "0x102a6463c",
+      "argument_nonzero": true,
+      "x30": "0x102a66c40"
+    }
+  ]
+}
