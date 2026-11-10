@@ -27,6 +27,7 @@ SITES = {
     'handler_enter': 0x102ab4068,
     'registrar_enter': 0x102a66ca8,
     'state_machine_enter': STATE_MACHINE,
+    'ut_dependency_enter': 0x102a93c90,
     'x17_from_x0': 0x102ae9438,
     'x17_from_x11': 0x102ae99f8,
     'index_cmp_0x7a': 0x102ae9c38,
@@ -43,10 +44,36 @@ class TraceProbe(LLCInitProbe):
     def __init__(self, *args, **kwargs):
         """仅记录固定指令站点及指针是否为空，不导出上下文参数。"""
         super().__init__(*args, **kwargs)
+        self.execution_timeout_us = 60_000_000
         self.sdk_trace = []
+        self.ut_zero_clock = False
+        self.zero_tm_ptr = None
 
     def on_instruction(self, cpu, address, size, context):
         """沿原生执行流记录固定站点；寄存器和栈参数只记录空值状态。"""
+        if self.imports.get(address) == '_localtime' and cpu.reg_read(UC_ARM64_REG_X30) == 0x102ad3b48:
+            pointer = cpu.reg_read(ARGUMENT_REGISTERS[0])
+            input_zero = pointer != 0 and struct.unpack('<q', cpu.mem_read(pointer, 8))[0] == 0
+            self.sdk_trace.append({'site': 'localtime', 'input_zero': input_zero})
+            if self.ut_zero_clock:
+                if not input_zero:
+                    raise RuntimeError('UTC 零秒负例遇到非零 localtime 输入')
+                zone = self.write_string('UTC')
+                result = self.allocate(56)
+                cpu.mem_write(result, struct.pack('<9i4xqQ', 0, 0, 0, 1, 0, 70, 4, 0, 0, 0, zone))
+                self.zero_tm_ptr = result
+                cpu.reg_write(ARGUMENT_REGISTERS[0], result)
+                cpu.reg_write(UC_ARM64_REG_PC, cpu.reg_read(UC_ARM64_REG_X30))
+                return
+        if self.imports.get(address) == '_strftime' and cpu.reg_read(UC_ARM64_REG_X30) == 0x102ad3b60 and self.ut_zero_clock:
+            a, b, c, d = (cpu.reg_read(register) for register in ARGUMENT_REGISTERS[:4])
+            if b != 16 or self.cstring(c) != b'%Y%m%d%H%M%S' or d != self.zero_tm_ptr:
+                raise RuntimeError('UTC 零秒负例的 strftime 参数超出固定模型')
+            cpu.mem_write(a, b'19700101000000\0')
+            self.sdk_trace.append({'site': 'strftime_utc_zero', 'formatted_length': 14})
+            cpu.reg_write(ARGUMENT_REGISTERS[0], 14)
+            cpu.reg_write(UC_ARM64_REG_PC, cpu.reg_read(UC_ARM64_REG_X30))
+            return
         if LOW <= address <= HIGH:
             record = None
             if address == SITES['ctor_entry']:
@@ -58,7 +85,8 @@ class TraceProbe(LLCInitProbe):
                 record = {'site': 'state_machine_enter', 'argument_nonzero': bool(cpu.reg_read(ARGUMENT_REGISTERS[0])),
                           'x30': hex(cpu.reg_read(UC_ARM64_REG_X30))}
             elif address in (SITES['initializer_enter'], SITES['reader_enter'], SITES['crash_fn_enter'],
-                             SITES['gate_dispatch'], SITES['initializer_call'], SITES['handler_enter'], SITES['registrar_enter']):
+                             SITES['gate_dispatch'], SITES['initializer_call'], SITES['handler_enter'],
+                             SITES['registrar_enter'], SITES['ut_dependency_enter']):
                 record = {'site': hex(address), 'argument_nonzero': bool(cpu.reg_read(ARGUMENT_REGISTERS[0])),
                           'x30': hex(cpu.reg_read(UC_ARM64_REG_X30))}
             elif address == SITES['x17_from_x0']:
@@ -83,8 +111,8 @@ class TraceProbe(LLCInitProbe):
         return super().on_instruction(cpu, address, size, context)
 
 
-def inspect(sample):
-    """在隔离 IPA 切片中执行固定路由实验并输出脱敏站点记录。"""
+def inspect(sample, ut_init=False):
+    """在隔离 IPA 切片中执行固定路由或零标量 UT 负例，输出脱敏站点记录。"""
     data = read_binary(sample)
     with ZipFile(sample) as archive:
         resource = archive.read('Payload/Cainiao4iPhone.app/yw_1222.jpg')
@@ -135,18 +163,46 @@ def inspect(sample):
         probe.native_routes[(1, 0x20, 0xc, 0)] = STATE_MACHINE
         # (1,30,1,0) 的真实处理函数（注册点 0x102ab6f30）——门控初始化器的前置命令。
         probe.native_routes[(1, 0x1e, 1, 0)] = 0x102ab717c
+        if ut_init:
+            probe.ut_zero_clock = True
+            # 0x102ade740..0x102adeb34 的同组注册逐项核对；编号 18 的双目标暂不接入。
+            probe.native_routes.update({(1, 31, number, 0): handler for number, handler in {
+                2: 0x102a81290, 3: 0x102a93c90, 4: 0x102a94154,
+                5: 0x102a8143c, 6: 0x102a80df0, 9: 0x102a8133c,
+                10: 0x102a815ac, 11: 0x102adcc60, 12: 0x102add2f4,
+                13: 0x102adeebc, 14: 0x102add844, 15: 0x102a81524,
+            }.items()})
+            # 0x102a88e64 将 (1,8,2,0) 注册到真实处理函数 0x102a88f9c。
+            probe.native_routes[(1, 8, 2, 0)] = 0x102a88f9c
+            # 同一注册函数在 0x102abd610 注册 (1,32,9,0) → 0x102a6ea6c。
+            probe.native_routes[(1, 32, 9, 0)] = 0x102a6ea6c
+            # 0x102b6f868 将 (7,14,1,0) 注册到真实处理函数 0x102b6f384。
+            probe.native_routes[(7, 14, 1, 0)] = 0x102b6f384
+            # 0x102a74470 将 (1,8,4,0) 注册到真实处理函数 0x102a74328。
+            probe.native_routes[(1, 8, 4, 0)] = 0x102a74328
         boundary = 'returned_to_stop'
         try:
-            probe.run(0x102b9803c, (probe.heap,))
+            if ut_init:
+                probe.run(0x102a693f0, (0,))
+            else:
+                probe.run(0x102b9803c, (probe.heap,))
         except MissingCommand as stopped:
             boundary = {'kind': 'uninitialized_command', 'ids': probe.missing_command,
                         'return_address': hex(probe.cpu.reg_read(UC_ARM64_REG_X30))}
         except RuntimeError as stopped:
-            boundary = {'kind': 'runtime_stop', 'pc': hex(probe.cpu.reg_read(UC_ARM64_REG_PC))}
+            pc = probe.cpu.reg_read(UC_ARM64_REG_PC)
+            boundary = {'kind': 'runtime_stop', 'pc': hex(pc), 'import': probe.imports.get(pc),
+                        'return_address': hex(probe.cpu.reg_read(UC_ARM64_REG_X30))}
         except Exception as stopped:
             boundary = {'kind': type(stopped).__name__,
                         'pc': hex(probe.cpu.reg_read(UC_ARM64_REG_PC)), 'fault': probe.memory_fault}
-        print(json.dumps({'boundary': boundary, 'trace': probe.sdk_trace}, ensure_ascii=False, indent=2))
+        context = struct.unpack('<Q', probe.cpu.mem_read(0x1068f9e78, 8))[0]
+        state = {'sdk_global_nonzero': bool(context),
+                 'sdk_global_is_slice_object': context == probe.sdk_context_from_slice,
+                 'sdk_field_a8_nonzero': bool(struct.unpack('<Q', probe.cpu.mem_read(context + 0xa8, 8))[0]) if context else False,
+                 'llc_helper_global_nonzero': bool(struct.unpack('<Q', probe.cpu.mem_read(0x1068f1bc0, 8))[0])}
+        print(json.dumps({'experiment': 'ut_init_zero_scalar' if ut_init else 'llc_router',
+                          'boundary': boundary, 'state': state, 'trace': probe.sdk_trace}, ensure_ascii=False, indent=2))
     finally:
         probe.appkey = None
         if probe.candidate is not None:
@@ -158,4 +214,6 @@ def inspect(sample):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('sample')
-    inspect(parser.parse_args().sample)
+    parser.add_argument('--ut-init', action='store_true')
+    arguments = parser.parse_args()
+    inspect(arguments.sample, arguments.ut_init)
