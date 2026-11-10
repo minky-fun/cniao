@@ -74,6 +74,14 @@ class TraceProbe(LLCInitProbe):
             cpu.reg_write(ARGUMENT_REGISTERS[0], 14)
             cpu.reg_write(UC_ARM64_REG_PC, cpu.reg_read(UC_ARM64_REG_X30))
             return
+        if self.imports.get(address) == '_pthread_cond_init' and cpu.reg_read(UC_ARM64_REG_X30) == 0x102a71f48 and self.ut_zero_clock:
+            condition, attributes = (cpu.reg_read(register) for register in ARGUMENT_REGISTERS[:2])
+            if condition == 0 or attributes != 0 or bytes(cpu.mem_read(condition, 40)) != bytes(40):
+                raise RuntimeError('UT 零标量负例的条件变量参数超出固定模型')
+            self.sdk_trace.append({'site': 'pthread_cond_init', 'default_attributes': True})
+            cpu.reg_write(ARGUMENT_REGISTERS[0], 0)
+            cpu.reg_write(UC_ARM64_REG_PC, cpu.reg_read(UC_ARM64_REG_X30))
+            return
         if LOW <= address <= HIGH:
             record = None
             if address == SITES['ctor_entry']:
