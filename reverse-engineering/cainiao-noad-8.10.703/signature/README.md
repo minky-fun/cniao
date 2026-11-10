@@ -1004,3 +1004,5 @@ work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signat
 为确认现有离线候选是否经过这一步，`exp_trace_sdk_init.py` 仅记录写入点和 `(1,1,3,0)` 读取点是否到达。`sdk-runtime-byte-evidence.json` 的同一完整前置签名切片里，读取点到达 **3 次**，写入点 **0 次**，结束时该字节仍为零；随后零标量 UT 负例仍停在 `_pthread_cond_signal`。所以现有 50 字节候选使用的是合成初始状态，不能凭其与 TS 解释器一致，就认定它等于真实应用的 `x-sign`。下一步必须重现真实初始化写入及相关 SDK 字段，再以相同请求做验证。
 
 `0x1068f9ea4` 的直接写入点 `0x102aec61c` 位于 `(1,8,1,0)` 调用之后；另一个 `#0xea4` 写入点 `0x102adb680` 的 ADRP 基址是 **`0x1068f8000`**，不是同一字节，不能仅按偏移合并。生成字节的片段读取 32 位状态 `0x1068f7c28`，偶数时按 `5*state+7`、奇数时按 `3*state+0x13` 更新（32 位回绕，结果全一时加一），再计算 `((newState + arc4random()) & 0x7f) + 0x3c`。`verify_sdk_runtime_byte.py` 在固定 IPA 的真实 ARM64 片段上用 20 组公开状态/随机输入核对该公式，均一致；证据为 `sdk-runtime-byte-vectors.json`，不输出任何结果字节。该公式可以移植，但**实际调用顺序与 SDK 字段尚未还原**，20 组局部向量不构成可用签名。
+
+`portable_sdk_seed.ts` 已实现这一局部 32 位更新和字节计算。严格 TypeScript 编译后，`verify_sdk_runtime_byte.py --portable-seed <编译后的 JS>` 用同一 20 组向量比较 TS 与真实原生片段，全部一致。它只接受明确的 uint32 状态和随机输入，不生成随机数，也不推测初始化状态；当前未接入小组件。上述证据中的 `portable_typescript_match` 记录此对照。
