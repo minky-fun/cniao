@@ -1019,3 +1019,19 @@ work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signat
 ```
 
 `verify_portable_sdk_decode.py` 在固定 IPA 的真实 ARM64 函数与 TS 函数间比较 20 组公开合成缓冲区的返回指针、堆分配和全部堆字节，结果一致。缓存字节由测试显式置入；**真实运行时何时生成该字节、如何初始化相关 SDK 对象及最终 x-sign 尚未复现**。因此此模块仍不能接入小组件作为可用签名器。
+
+## 运行时字节 [0x1068f9ea5] 的写入与 (1,1,3,0) 读取链
+
+新增 `probe_runtime_byte.py`（复现：`work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signature/probe_runtime_byte.py reverse-engineering/cainiao-noad-8.10.703/Cainiao_8.10.703_NoAd.ipa`，证据 `runtime-byte-evidence.json`）。
+
+### 静态代码与实测轨迹
+
+1. **写入代码**：静态片段 `0x102ae98a4` 将 `((更新后的 32 位状态 + _arc4random()) & 0x7f) + 0x3c` 写入 `[0x1068f9ea5]`；`verify_sdk_runtime_byte.py` 已用 20 组公开向量执行并核对该局部计算。本探针未进入包含该代码的状态机 `0x102ad36bc`，因此未实测完整初始化顺序、循环次数或真实字节。
+2. **处理函数**：`(1,1,3,0)` → `0x102aed18c`（注册点 `0x102aec074`），实现即返回 `[0x1068f9ea5]`。
+3. **读取方**：包装工厂 `0x102af0e98(x, flag=1)` 在 `0x102af0ef0` 调用 `0x102ae815c`，后者通过 `(1,1,3,0)` 取字节并异或缓冲副本。探针观测到该命令分发 **3 次**，分发当时全局字节均为 **0**；写入点和状态机入口均未到达。这只能说明当前合成流程使用未初始化字节，不能推出真实 App 的执行先后。
+
+### 仍缺失
+
+- 写入路径的**动态到达**：状态机在本受限流程中从未进入（`machine_entered=0`）。现有静态候选链涉及 `(1,32,12,0)` 分发（UT 初始化 `0x102a6952c`）及更早的 `(1,26,12,1)` VM 分发与配置对象构造；尚未证明这条链在真实初始化中按此顺序到达写入点。
+- 真实字节值（写入代码依赖 `_arc4random`；前置切片对另一处 `_random` 使用确定性模型，二者不能混同）。
+- 探针显式预置了 `0x1068f9e78` 的合成 SDK 上下文、默认分配/释放钩子和 `0x1068f5e18` 的服务对象，并手动配置两条原生路由；未手动写运行时字节或其状态。小组件与安装包未修改，未记录凭据。

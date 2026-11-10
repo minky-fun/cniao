@@ -1,0 +1,49 @@
+{
+  "binary_sha256": "d305a955a56094e30bc693249e455fdae9fd8ba04cc2ec66e573ca02bb0e5b61",
+  "scope": "bounded native trace with synthetic host dependencies and explicit preloaded globals",
+  "routes": {
+    "state_machine": "0x102ad36bc",
+    "handler_113": "0x102aed18c",
+    "handler_1301": "0x102ab717c"
+  },
+  "state_machine_entered": 0,
+  "command_113_observed": 3,
+  "command_113_bytes": [
+    0,
+    0,
+    0
+  ],
+  "byte_sites": [
+    {
+      "site": "reader_enter",
+      "argument_nonzero": true
+    },
+    {
+      "site": "read_dispatch_113",
+      "x30": "0x102af0ef4"
+    }
+  ],
+  "runtime_byte_at_stop": 0,
+  "execution_boundary": {
+    "kind": "unmapped_memory",
+    "pc": "0x102a64688",
+    "fault": {
+      "native_pc": "0x102a64688",
+      "address": "0x8",
+      "bytes": 4
+    }
+  },
+  "synthetic_dependencies": [
+    "deterministic guest _random via GuestBSDRandom (slice model; distinct from writer _arc4random)",
+    "SDK context from slice constructed with 6 register args (slice model)",
+    "state machine routed manually if its command occurs; original (1,32,12,0) dispatch site 0x102a6952c not reached"
+  ],
+  "preloaded_global_slots": [
+    "0x1068f9e78 SDK context from slice",
+    "default allocator and free hooks",
+    "0x1068f5e18 service object"
+  ],
+  "runtime_byte_or_state_manually_written": false,
+  "widget_or_package_modified": false,
+  "credentials_recorded": false
+}
