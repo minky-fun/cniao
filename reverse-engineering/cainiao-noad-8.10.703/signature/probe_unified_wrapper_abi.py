@@ -178,6 +178,39 @@ def inspect(sample):
             or struct.unpack('<Q', initializer.cpu.mem_read(0x106241d10, 8))[0] != 0x104e93592
             or bytes(initializer.cpu.mem_read(0x104e93592, 33)) != b'initialize:withCustomBundlePath:\0'):
         raise RuntimeError('MainPlugin 初始化块的类或 selector 与固定样本不符')
+    # 公开初始化方法只转发参数；私有方法在 authCode 为空时选择包内值，不读取该值内容。
+    init_methods = 0x105e07c98
+    public_method = struct.unpack('<QQQ', initializer.cpu.mem_read(init_methods + 8, 24))
+    private_method = struct.unpack('<QQQ', initializer.cpu.mem_read(init_methods + 8 + 8 * 24, 24))
+    if (public_method[2] != 0x102aba764 or private_method[2] != 0x102abb5f4
+            or bytes(initializer.cpu.mem_read(public_method[0], 33)) !=
+            b'initialize:withCustomBundlePath:\0'
+            or bytes(initializer.cpu.mem_read(private_method[0], 40)) !=
+            b'privateInitialize:withCustomBundlePath:\0'):
+        raise RuntimeError('SecurityGuardOpenInitialize 的公开和私有方法元数据不符')
+    auth_arg, path_arg, shared_instance = (initializer.heap + 0x2100,
+                                           initializer.heap + 0x2200, initializer.heap + 0x2300)
+    initializer.cpu.reg_write(UC_ARM64_REG_X21, shared_instance)
+    initializer.cpu.reg_write(UC_ARM64_REG_X20, auth_arg)
+    initializer.cpu.reg_write(UC_ARM64_REG_X19, path_arg)
+    initializer.run(0x102aba7f8, stop=0x102aba80c)
+    if [initializer.cpu.reg_read(register) for register in
+            (UC_ARM64_REG_X0, UC_ARM64_REG_X1, UC_ARM64_REG_X2, UC_ARM64_REG_X3)] != [
+            shared_instance, 0x104ef68a9, auth_arg, path_arg]:
+        raise RuntimeError('公开初始化方法未原样转发 authCode 和自定义路径')
+    private_probe = NativeProbe(read_binary(sample))
+    private_probe.run(0x102abb614, (shared_instance, 0, auth_arg, path_arg), stop=0x102abb620)
+    private_stack = private_probe.stack + 0xff000
+    if (private_probe.cpu.reg_read(UC_ARM64_REG_X20) != path_arg
+            or struct.unpack('<Q', private_probe.cpu.mem_read(private_stack + 0x48, 8))[0] != auth_arg):
+        raise RuntimeError('私有初始化方法未保存输入参数')
+    private_probe.run(0x102abbbbc, stop=0x102abbbd4)
+    if struct.unpack('<Q', private_probe.cpu.mem_read(private_stack + 0x38, 8))[0] != auth_arg:
+        raise RuntimeError('私有初始化方法未保留非空 authCode')
+    private_probe.cpu.mem_write(private_stack + 0x48, struct.pack('<Q', 0))
+    private_probe.run(0x102abbbbc, stop=0x102abbbd4)
+    if struct.unpack('<Q', private_probe.cpu.mem_read(private_stack + 0x38, 8))[0] != 0x104926de0:
+        raise RuntimeError('私有初始化方法的空 authCode 分支未选择包内值')
     # MainPlugin 先从传入对象 +0x8 取第一参数，并在一次性调用块中捕获该指针。
     plugin_input = initializer.heap + 0x1000
     initializer.cpu.mem_write(plugin_input + 0x8, struct.pack('<QQ', initializer.heap + 0xe00, 0))
@@ -256,6 +289,12 @@ def inspect(sample):
         'manager_loader_writes_plugin_return_to_router': True,
         'main_plugin_initializer_class': 'SecurityGuardOpenInitialize',
         'main_plugin_initializer_selector': 'initialize:withCustomBundlePath:',
+        'public_initialize_forward_slice': ['0x102aba7f8', '0x102aba80c'],
+        'private_initialize_input_slice': ['0x102abb614', '0x102abb620'],
+        'private_initialize_authcode_choice_slice': ['0x102abbbbc', '0x102abbbd4'],
+        'private_initialize_keeps_supplied_authcode': True,
+        'private_initialize_uses_embedded_value_if_authcode_absent': True,
+        'embedded_authcode_value_read_or_recorded': False,
         'main_plugin_initializer_arguments_from_block_offset_0x20': True,
         'main_plugin_input_capture_slice': ['0x102a84f4c', '0x102a84f50'],
         'main_plugin_initializer_first_argument_from_input_offset_0x8': True,

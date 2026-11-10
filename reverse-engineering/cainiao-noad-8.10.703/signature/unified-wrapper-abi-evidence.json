@@ -100,6 +100,21 @@
   "manager_loader_writes_plugin_return_to_router": true,
   "main_plugin_initializer_class": "SecurityGuardOpenInitialize",
   "main_plugin_initializer_selector": "initialize:withCustomBundlePath:",
+  "public_initialize_forward_slice": [
+    "0x102aba7f8",
+    "0x102aba80c"
+  ],
+  "private_initialize_input_slice": [
+    "0x102abb614",
+    "0x102abb620"
+  ],
+  "private_initialize_authcode_choice_slice": [
+    "0x102abbbbc",
+    "0x102abbbd4"
+  ],
+  "private_initialize_keeps_supplied_authcode": true,
+  "private_initialize_uses_embedded_value_if_authcode_absent": true,
+  "embedded_authcode_value_read_or_recorded": false,
   "main_plugin_initializer_arguments_from_block_offset_0x20": true,
   "main_plugin_input_capture_slice": [
     "0x102a84f4c",
