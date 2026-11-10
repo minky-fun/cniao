@@ -89,6 +89,19 @@ Disassembly of section __TEXT,__text:
 102ae825c: 4a09016b    	eor	w11, w11, w9
 102ae8260: 3828694b    	strb	w11, [x10, x8]
 
+; The separate initialization path writes the byte later read by (1,1,3,0).
+; The preceding state update is not a static constant, and arc4random is called here.
+102ae97f4: 9001f097    	adrp	x23, 0x1068f9000
+102ae97f8: d001f075    	adrp	x21, 0x1068f7000
+102ae9860: b94c2aa8    	ldr	w8, [x21, #0xc28]
+102ae988c: b90c2aa8    	str	w8, [x21, #0xc28]
+102ae9890: 94651a44    	bl	0x1044301a0 ; _arc4random
+102ae9894: b94c2aa8    	ldr	w8, [x21, #0xc28]
+102ae9898: 0b000109    	add	w9, w8, w0
+102ae989c: 12001929    	and	w9, w9, #0x7f
+102ae98a0: 1100f129    	add	w9, w9, #0x3c
+102ae98a4: 393a96e9    	strb	w9, [x23, #0xea5]
+
 
 Cainiao4iPhone:	file format mach-o arm64
 

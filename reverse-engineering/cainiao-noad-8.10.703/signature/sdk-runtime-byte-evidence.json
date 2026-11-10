@@ -1,0 +1,98 @@
+{
+  "experiment": "ut_init_zero_scalar_paused_workers",
+  "boundary": {
+    "kind": "runtime_stop",
+    "pc": "0x104431bf8",
+    "import": "_pthread_cond_signal",
+    "return_address": "0x102a7245c"
+  },
+  "direct_task_boundary": {
+    "kind": "returned_to_stop"
+  },
+  "state": {
+    "sdk_global_nonzero": true,
+    "sdk_global_is_slice_object": true,
+    "sdk_field_a8_nonzero": false,
+    "llc_helper_global_nonzero": false,
+    "paused_worker_count": 1,
+    "runtime_byte_nonzero": false
+  },
+  "trace": [
+    {
+      "site": "ctor_entry",
+      "x30": "0x300000100",
+      "register_nonzero": [
+        false,
+        false,
+        true,
+        false,
+        false,
+        true
+      ],
+      "stack_nonzero": [
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "site": "runtime_byte_read"
+    },
+    {
+      "site": "runtime_byte_read"
+    },
+    {
+      "site": "runtime_byte_read"
+    },
+    {
+      "site": "state_machine_enter",
+      "argument_nonzero": true,
+      "x30": "0x102a69530"
+    },
+    {
+      "site": "0x102a93c90",
+      "argument_nonzero": true,
+      "x30": "0x102ad3a24"
+    },
+    {
+      "site": "localtime",
+      "input_zero": true
+    },
+    {
+      "site": "strftime_utc_zero",
+      "formatted_length": 14
+    },
+    {
+      "site": "state_machine_enter",
+      "argument_nonzero": true,
+      "x30": "0x102b6ef38"
+    },
+    {
+      "site": "0x102a93c90",
+      "argument_nonzero": true,
+      "x30": "0x102ad3a24"
+    },
+    {
+      "site": "localtime",
+      "input_zero": true
+    },
+    {
+      "site": "strftime_utc_zero",
+      "formatted_length": 14
+    },
+    {
+      "site": "pthread_cond_init",
+      "default_attributes": true
+    },
+    {
+      "site": "pthread_create_paused",
+      "worker_entry": "0x102a72008"
+    },
+    {
+      "site": "task_submit",
+      "callback": "0x102b6f508",
+      "argument_nonzero": true
+    }
+  ]
+}

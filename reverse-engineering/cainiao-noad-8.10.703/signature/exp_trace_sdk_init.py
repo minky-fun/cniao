@@ -31,6 +31,8 @@ SITES = {
     'task_submit': 0x102a7232c,
     'config_route_registration': 0x102aea3a4,
     'config_setter_enter': 0x102acd7f8,
+    'runtime_byte_write': 0x102ae98a4,
+    'runtime_byte_read': 0x102aed1dc,
     'x17_from_x0': 0x102ae9438,
     'x17_from_x11': 0x102ae99f8,
     'index_cmp_0x7a': 0x102ae9c38,
@@ -116,6 +118,8 @@ class TraceProbe(LLCInitProbe):
                     self.pending_task = (callback, cpu.reg_read(ARGUMENT_REGISTERS[2]))
                 record = {'site': 'task_submit', 'callback': hex(callback) if 0x100000000 <= callback < 0x1053b8000 else 'outside_image',
                           'argument_nonzero': bool(cpu.reg_read(ARGUMENT_REGISTERS[2]))}
+            elif address in (SITES['runtime_byte_write'], SITES['runtime_byte_read']):
+                record = {'site': 'runtime_byte_write' if address == SITES['runtime_byte_write'] else 'runtime_byte_read'}
             elif address in (SITES['initializer_enter'], SITES['reader_enter'], SITES['crash_fn_enter'],
                              SITES['gate_dispatch'], SITES['initializer_call'], SITES['handler_enter'],
                              SITES['registrar_enter'], SITES['ut_dependency_enter'],
@@ -253,7 +257,8 @@ def inspect(sample, ut_init=False, paused_workers=False, direct_task=False):
                  'sdk_global_is_slice_object': context == probe.sdk_context_from_slice,
                  'sdk_field_a8_nonzero': bool(struct.unpack('<Q', probe.cpu.mem_read(context + 0xa8, 8))[0]) if context else False,
                  'llc_helper_global_nonzero': bool(struct.unpack('<Q', probe.cpu.mem_read(0x1068f1bc0, 8))[0]),
-                 'paused_worker_count': probe.paused_worker_count}
+                 'paused_worker_count': probe.paused_worker_count,
+                 'runtime_byte_nonzero': bool(probe.cpu.mem_read(0x1068f9ea5, 1)[0])}
         print(json.dumps({'experiment': 'ut_init_zero_scalar_paused_workers' if paused_workers else 'ut_init_zero_scalar' if ut_init else 'llc_router',
                           'boundary': boundary, 'direct_task_boundary': task_boundary,
                           'state': state, 'trace': probe.sdk_trace}, ensure_ascii=False, indent=2))
