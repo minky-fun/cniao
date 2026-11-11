@@ -2,7 +2,7 @@
 
 此探针只适用于仓库中的 `Cainiao_8.10.703_NoAd.ipa`（主程序 UUID `b1608e9a-427d-37ad-9fc9-2697b46c1888`）。它在 App 进程内记录四个 Objective-C 初始化方法的进入和返回状态，用于判断离线模型缺失的真实初始化链是否执行。**它不是本地签名实现，也不能让 Scripting 小组件立即自动签名。**
 
-日志只包含时间戳、事件名和 `0/1`，不记录 `authCode`、Cookie、sid、签名值、参数内容或原始地址。探针只读检查分发器与 SDK 上下文槽是否为空，并记录四个签名入口的调用与非空返回，不输出其内容。日志留在该 App 的 `Documents/CNTrace.log`，探针本身不联网。
+日志包含时间戳、事件名、状态 `0/1` 与 `requestType` 整数，不记录 `authCode`、Cookie、sid、签名值、参数内容或原始地址。探针只读检查分发器与 SDK 上下文槽是否为空，并记录签名入口的调用与非空返回，不输出其内容。日志留在该 App 的 `Documents/CNTrace.log`，探针本身不联网。
 
 ## 1. 编译
 
@@ -50,7 +50,7 @@ python3 verify_ipa.py /path/to/your-signed-Cainiao.ipa
 
 ## 当前限制
 
-第四版已在 iPhone 上确认能加载并记录完整插件初始化及 SDK 上下文字段是否为空。第五版新增签名入口探针，仍需装机验证；它不能生成 `x-sign` 或 `x-mini-wua`。
+第五版已在 iPhone 上确认能加载并记录签名入口调用。第六版新增 `requestType` 与 WUA 入口探针，仍需装机验证；它不能生成 `x-sign` 或 `x-mini-wua`。
 
 ## 首轮设备结果与修正
 
@@ -61,3 +61,5 @@ python3 verify_ipa.py /path/to/your-signed-Cainiao.ipa
 第三版在设备上闪退。系统崩溃报告显示 `traced_main_initialize` 内发生 `objc_storeStrong` → `objc_retain`，无效地址为 `0x20`。这是探针把插件原生入参声明成 Objective-C `id` 后由 ARC 自动保留造成的。第四版将钩子参数声明为原始 `uintptr_t`，关闭 ARC；构建后确认 dylib 不再引用 `objc_retain` 或 `objc_storeStrong`。
 
 第四版设备日志显示 `MainPlugin`、公开与私有 SecurityGuard、`MiddleTierPlugin` 均进入并返回有效状态；开放分发器、Unified 分发器和 SDK 上下文均非空，`ctx+0x98` 与离线切片缺失的 `ctx+0xa8` 也非空。第五版转向四个已定位的签名方法，只记录是否调用以及返回指针是否为空，用来确定包裹查询实际使用的签名分支。此结果仍不足以宣称小组件已有可用本地签名。
+
+第五版设备日志显示刷新包裹期间 `SecurityGuardOpenSecureSignature signRequest:authCode:` 调用 67 次，返回均非空；其他三个已挂钩入口未调用。用户确认包裹列表正常更新。第六版只增加 `requestType` 数字及 `getMiniWua:error:`、`getWua:error:`、`getSecurityFactors:error:` 的调用状态，以区分签名类型和 WUA 路径。仍未获取签名结果或完整可移植算法。

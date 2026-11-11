@@ -2,6 +2,7 @@
 #import <dispatch/dispatch.h>
 #import <mach-o/dyld.h>
 #import <mach-o/loader.h>
+#import <objc/message.h>
 #import <objc/runtime.h>
 #include <mach/mach.h>
 #include <fcntl.h>
@@ -21,6 +22,9 @@ static uintptr_t (*mtop_sign_original)(id, SEL, uintptr_t, uintptr_t);
 static uintptr_t (*legacy_sign_original)(id, SEL, uintptr_t, uintptr_t);
 static uintptr_t (*middle_sign_original)(id, SEL, uintptr_t, uintptr_t);
 static uintptr_t (*secure_sign_original)(id, SEL, uintptr_t, uintptr_t);
+static uintptr_t (*mini_wua_original)(id, SEL, uintptr_t, uintptr_t);
+static uintptr_t (*wua_original)(id, SEL, uintptr_t, uintptr_t);
+static uintptr_t (*unified_factors_original)(id, SEL, uintptr_t, uintptr_t);
 static bool main_hooked;
 static bool middle_hooked;
 static bool security_hooked;
@@ -29,11 +33,14 @@ static bool mtop_sign_hooked;
 static bool legacy_sign_hooked;
 static bool middle_sign_hooked;
 static bool secure_sign_hooked;
+static bool mini_wua_hooked;
+static bool wua_hooked;
+static bool unified_factors_hooked;
 static bool image_matches;
 static pthread_mutex_t hook_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static void install_hooks(void);
-static void trace_event(const char *event, bool value);
+static void trace_event(const char *event, uint64_t value);
 
 // Read a pointer from this process without dereferencing an unverified address.
 static bool read_pointer(uintptr_t address, uintptr_t *value) {
@@ -43,8 +50,8 @@ static bool read_pointer(uintptr_t address, uintptr_t *value) {
     return result == KERN_SUCCESS && bytes_read == sizeof(*value);
 }
 
-// Write only event names and Boolean results to the app's Documents directory.
-static void trace_event(const char *event, bool value) {
+// Write only event names and small status values to the app's Documents directory.
+static void trace_event(const char *event, uint64_t value) {
     const char *home = getenv("HOME");
     if (home == NULL) return;
     char path[1024];
@@ -53,7 +60,8 @@ static void trace_event(const char *event, bool value) {
     int fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0600);
     if (fd < 0) return;
     char line[160];
-    int length = snprintf(line, sizeof(line), "%lld %s %d\n", (long long)time(NULL), event, value ? 1 : 0);
+    int length = snprintf(line, sizeof(line), "%lld %s %llu\n", (long long)time(NULL), event,
+                          (unsigned long long)value);
     if (length > 0 && (size_t)length < sizeof(line)) (void)write(fd, line, (size_t)length);
     close(fd);
 }
@@ -168,8 +176,35 @@ static uintptr_t traced_middle_sign(id self, SEL selector, uintptr_t request, ui
 // Observe the secure signature boundary without reading authCode or the result.
 static uintptr_t traced_secure_sign(id self, SEL selector, uintptr_t request, uintptr_t auth_code) {
     trace_event("secure_sign_enter", true);
+    uintptr_t (*send_request_type)(id, SEL) = (void *)objc_msgSend;
+    uintptr_t request_type = send_request_type((id)request, @selector(requestType));
+    trace_event("secure_sign_request_type", request_type);
     uintptr_t result = secure_sign_original(self, selector, request, auth_code);
     trace_event("secure_sign_return_nonzero", result != 0);
+    return result;
+}
+
+// Observe whether MiddleTier generates a mini-wua value for the request.
+static uintptr_t traced_mini_wua(id self, SEL selector, uintptr_t request, uintptr_t error) {
+    trace_event("mini_wua_enter", true);
+    uintptr_t result = mini_wua_original(self, selector, request, error);
+    trace_event("mini_wua_return_nonzero", result != 0);
+    return result;
+}
+
+// Observe whether MiddleTier generates a full wua value for the request.
+static uintptr_t traced_wua(id self, SEL selector, uintptr_t request, uintptr_t error) {
+    trace_event("wua_enter", true);
+    uintptr_t result = wua_original(self, selector, request, error);
+    trace_event("wua_return_nonzero", result != 0);
+    return result;
+}
+
+// Observe whether UnifiedSecurity supplies security factors for the request.
+static uintptr_t traced_unified_factors(id self, SEL selector, uintptr_t request, uintptr_t error) {
+    trace_event("unified_factors_enter", true);
+    uintptr_t result = unified_factors_original(self, selector, request, error);
+    trace_event("unified_factors_return_nonzero", result != 0);
     return result;
 }
 
@@ -249,6 +284,21 @@ static void install_hooks(void) {
         secure_sign_hooked = install_sign_hook(objc_getClass("SecurityGuardOpenSecureSignature"), @selector(signRequest:authCode:),
                                                (IMP)traced_secure_sign, &secure_sign_original);
         if (secure_sign_hooked) trace_event("secure_sign_hooked", true);
+    }
+    if (!mini_wua_hooked) {
+        mini_wua_hooked = install_sign_hook(objc_getClass("SecurityGuardOpenMiddleTierGeneric"), @selector(getMiniWua:error:),
+                                            (IMP)traced_mini_wua, &mini_wua_original);
+        if (mini_wua_hooked) trace_event("mini_wua_hooked", true);
+    }
+    if (!wua_hooked) {
+        wua_hooked = install_sign_hook(objc_getClass("SecurityGuardOpenMiddleTierGeneric"), @selector(getWua:error:),
+                                       (IMP)traced_wua, &wua_original);
+        if (wua_hooked) trace_event("wua_hooked", true);
+    }
+    if (!unified_factors_hooked) {
+        unified_factors_hooked = install_sign_hook(objc_getClass("SecurityGuardOpenUnifiedSecurity"), @selector(getSecurityFactors:error:),
+                                                   (IMP)traced_unified_factors, &unified_factors_original);
+        if (unified_factors_hooked) trace_event("unified_factors_hooked", true);
     }
     pthread_mutex_unlock(&hook_lock);
 }
