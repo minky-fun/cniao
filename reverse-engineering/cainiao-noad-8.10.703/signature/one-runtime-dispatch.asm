@@ -19,6 +19,13 @@
 0x102ba96b0 adrp x8, #0x1069c1000       ; handler for (2,23,18,0)
 0x102ba96b4 ldrb w0, [x8, #0x5b8]
 0x102ba96b8 ret
+0x102ba932c ldr x19, [x0]               ; handler input first 8-byte field
+0x102ba9330 cmp w19, #3
+0x102ba9348 ldr w8, [x0, #8]             ; handler input second field
+0x102ba934c cbz w8, #0x102ba93b8      ; synthetic zero follows this branch
+0x102ba93b8 ldr w1, [x0, #0x10]        ; handler input third field
+0x102ba93bc mov x0, x19
+0x102ba93c0 bl #0x102b9ba44            ; secondary callback path
 0x102ba9900 mov w23, #1                   ; same initialization function
 0x102ba9de4 adrp x8, #0x1069c1000
 0x102ba9de8 strb w23, [x8, #0x5b8]      ; later initialization step, not executed in slice

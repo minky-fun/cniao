@@ -72,10 +72,11 @@ class UnifiedBoundaryProbe(SigningBoundaryProbe):
         # 只记录原生处理器首两个数值字段，不导出输入指针或字符串。
         if address == 0x102ba9304:
             argument = cpu.reg_read(ARGUMENT_REGISTERS[0])
-            first, second = struct.unpack('<QI', cpu.mem_read(argument, 12))
+            first, second, third = struct.unpack('<QI4xI', cpu.mem_read(argument, 20))
             self.native_handler_input = {
                 'first_small_value': first if first <= 3 else None,
-                'second_small_value': second if second <= 0xffffffff else None,
+                'second_small_value': second,
+                'third_small_value': third,
             }
         # 次级路由调用入口的 x0 是上下文指针；只报告是否为空和小整数参数。
         if address == 0x102b9ba44:

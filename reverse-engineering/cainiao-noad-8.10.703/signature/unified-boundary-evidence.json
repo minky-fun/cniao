@@ -128,7 +128,8 @@
   },
   "native_handler_input": {
     "first_small_value": 0,
-    "second_small_value": 0
+    "second_small_value": 0,
+    "third_small_value": 0
   },
   "secondary_router_callbacks": [
     {
