@@ -33,9 +33,11 @@ static bool mtop_sign_hooked;
 static bool legacy_sign_hooked;
 static bool middle_sign_hooked;
 static bool secure_sign_hooked;
+static bool secure_sign_returns_object;
 static bool mini_wua_hooked;
 static bool wua_hooked;
 static bool unified_factors_hooked;
+static bool unified_factors_returns_object;
 static bool image_matches;
 static pthread_mutex_t hook_lock = PTHREAD_MUTEX_INITIALIZER;
 
@@ -181,6 +183,9 @@ static uintptr_t traced_secure_sign(id self, SEL selector, uintptr_t request, ui
     trace_event("secure_sign_request_type", request_type);
     uintptr_t result = secure_sign_original(self, selector, request, auth_code);
     trace_event("secure_sign_return_nonzero", result != 0);
+    bool is_string = secure_sign_returns_object && result != 0 && [(id)result isKindOfClass:[NSString class]];
+    trace_event("secure_sign_is_string", is_string);
+    if (is_string) trace_event("secure_sign_length", [(NSString *)result length]);
     return result;
 }
 
@@ -205,6 +210,15 @@ static uintptr_t traced_unified_factors(id self, SEL selector, uintptr_t request
     trace_event("unified_factors_enter", true);
     uintptr_t result = unified_factors_original(self, selector, request, error);
     trace_event("unified_factors_return_nonzero", result != 0);
+    bool is_dictionary = unified_factors_returns_object && result != 0 && [(id)result isKindOfClass:[NSDictionary class]];
+    trace_event("unified_factors_is_dictionary", is_dictionary);
+    if (is_dictionary) {
+        NSDictionary *factors = (NSDictionary *)result;
+        trace_event("unified_factors_count", factors.count);
+        trace_event("unified_has_x_sign", [factors objectForKey:@"x-sign"] != nil);
+        trace_event("unified_has_x_mini_wua", [factors objectForKey:@"x-mini-wua"] != nil);
+        trace_event("unified_has_x_sgext", [factors objectForKey:@"x-sgext"] != nil);
+    }
     return result;
 }
 
@@ -218,6 +232,17 @@ static bool install_sign_hook(Class target, SEL selector, IMP replacement,
     *original = (void *)method_getImplementation(method);
     method_setImplementation(method, replacement);
     return true;
+}
+
+// Confirm Objective-C metadata declares an object return before inspecting it.
+static bool method_returns_object(Class target, SEL selector) {
+    if (target == Nil) return false;
+    Method method = class_getInstanceMethod(target, selector);
+    if (method == NULL) method = class_getClassMethod(target, selector);
+    if (method == NULL) return false;
+    char type[16] = {0};
+    method_getReturnType(method, type, sizeof(type));
+    return type[0] == '@';
 }
 
 // Install each hook once when its Objective-C class becomes available.
@@ -281,9 +306,14 @@ static void install_hooks(void) {
         if (middle_sign_hooked) trace_event("middle_sign_hooked", true);
     }
     if (!secure_sign_hooked) {
-        secure_sign_hooked = install_sign_hook(objc_getClass("SecurityGuardOpenSecureSignature"), @selector(signRequest:authCode:),
+        Class secure_class = objc_getClass("SecurityGuardOpenSecureSignature");
+        secure_sign_returns_object = method_returns_object(secure_class, @selector(signRequest:authCode:));
+        secure_sign_hooked = install_sign_hook(secure_class, @selector(signRequest:authCode:),
                                                (IMP)traced_secure_sign, &secure_sign_original);
-        if (secure_sign_hooked) trace_event("secure_sign_hooked", true);
+        if (secure_sign_hooked) {
+            trace_event("secure_sign_hooked", true);
+            trace_event("secure_sign_object_return", secure_sign_returns_object);
+        }
     }
     if (!mini_wua_hooked) {
         mini_wua_hooked = install_sign_hook(objc_getClass("SecurityGuardOpenMiddleTierGeneric"), @selector(getMiniWua:error:),
@@ -296,9 +326,14 @@ static void install_hooks(void) {
         if (wua_hooked) trace_event("wua_hooked", true);
     }
     if (!unified_factors_hooked) {
-        unified_factors_hooked = install_sign_hook(objc_getClass("SecurityGuardOpenUnifiedSecurity"), @selector(getSecurityFactors:error:),
+        Class unified_class = objc_getClass("SecurityGuardOpenUnifiedSecurity");
+        unified_factors_returns_object = method_returns_object(unified_class, @selector(getSecurityFactors:error:));
+        unified_factors_hooked = install_sign_hook(unified_class, @selector(getSecurityFactors:error:),
                                                    (IMP)traced_unified_factors, &unified_factors_original);
-        if (unified_factors_hooked) trace_event("unified_factors_hooked", true);
+        if (unified_factors_hooked) {
+            trace_event("unified_factors_hooked", true);
+            trace_event("unified_factors_object_return", unified_factors_returns_object);
+        }
     }
     pthread_mutex_unlock(&hook_lock);
 }
