@@ -1121,7 +1121,9 @@ work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signat
 
 ### Unified 返回键与原生槽位
 
-`verify_unified_output_keys.py` 对固定主程序摘要执行只读复核：`0x102b2a388` 解码器使用 `(source-constant) XOR key`，`0x102b2a5c0` 使用 `(source XOR constant)-key`。从 `getSecurityFactors:error:` 的六个惰性解码初始化点还原出 `wua`、`x-us`、`x-mini-wua`、`x-umt`、`x-sgext`、`x-sign`，均为字段名，不含字段值。`0x102b5a08c` 的原生调用返回后，字典写回的四个固定字段依次为 `x-mini-wua ← [sp+0x38]`、`x-umt ← [sp+0x30]`、`x-sgext ← [sp+0x20]`、`x-sign ← [sp+0x18]`；`wua` 和 `x-us` 走条件写入分支。脚本同时核对 CFString 长度、运行时字符串目标及四处写回指令。复现：
+`verify_unified_output_keys.py` 对固定主程序摘要执行只读复核。上层 `TBSDKSecurity factorSign:input:extendParas:isUseWua:api:` 的 `initWithObjectsAndKeys:` 构造出六个已确认的输入键：`appkey ← x2`、`data ← x3`、`env ← envMapToSecurityGuardEnv`、`api ← x6`、`extendParas ← x4`、`useWua ← x5`（转为 `NSNumber`），随后将字典传给 `getSecurityFactors:error:`。脚本逐一核对六个静态 CFString 与其栈上组装指令；这只给出字段来源，尚未等价复现应用的完整请求序列化。
+
+输出侧的 `0x102b2a388` 解码器使用 `(source-constant) XOR key`，`0x102b2a5c0` 使用 `(source XOR constant)-key`。从 `getSecurityFactors:error:` 的六个惰性解码初始化点还原出 `wua`、`x-us`、`x-mini-wua`、`x-umt`、`x-sgext`、`x-sign`，均为字段名，不含字段值。`0x102b5a08c` 的原生调用返回后，字典写回的四个固定字段依次为 `x-mini-wua ← [sp+0x38]`、`x-umt ← [sp+0x30]`、`x-sgext ← [sp+0x20]`、`x-sign ← [sp+0x18]`；`wua` 和 `x-us` 走条件写入分支。脚本同时核对 CFString 长度、运行时字符串目标及四处写回指令。复现：
 
 ```sh
 python3 -B reverse-engineering/cainiao-noad-8.10.703/signature/verify_unified_output_keys.py reverse-engineering/cainiao-noad-8.10.703/Cainiao_8.10.703_NoAd.ipa

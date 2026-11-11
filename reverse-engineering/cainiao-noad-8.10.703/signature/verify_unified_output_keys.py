@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify Unified output key decoding and four fixed output slots in the IPA."""
+"""Verify Unified input fields, output keys, and fixed output slots in the IPA."""
 
 import hashlib
 import struct
@@ -24,6 +24,16 @@ OUTPUT_SLOTS = (
     ("x-umt", 0x10574FCD8, 0x102B5A36C, 0x91336063, 0x102B5A378, 0xF9401BE2, "sp+0x30"),
     ("x-sgext", 0x10574FCF8, 0x102B5A384, 0x9133E063, 0x102B5A390, 0xF94013E2, "sp+0x20"),
     ("x-sign", 0x10574FD18, 0x102B5A39C, 0x91346063, 0x102B5A3A8, 0xF9400FF6, "sp+0x18"),
+)
+
+# TBSDKSecurity factorSign:input:extendParas:isUseWua:api: builds these dictionary pairs.
+INPUT_FIELDS = (
+    ("appkey", 0x1055EB7D8, 0x102813A30, 0xA90053E9, "x2"),
+    ("data", 0x1055D8A98, 0x102813A2C, 0xA90163E8, "x3"),
+    ("env", 0x105630518, 0x102813A18, 0xA9025BE8, "envMapToSecurityGuardEnv"),
+    ("api", 0x1055F9E98, 0x102813A0C, 0xA90357E9, "x6"),
+    ("extendParas", 0x10572DCD8, 0x102813A08, 0xA90467E8, "x4"),
+    ("useWua", 0x10572DCF8, 0x1028139F4, 0xA9057FE8, "x5 as NSNumber"),
 )
 
 
@@ -54,12 +64,19 @@ def image_reader(data: bytes):
 
 
 def verify(ipa_path: str):
-    """Decode six public field names and verify the fixed four-field writeback."""
+    """Check the input dictionary, six result keys, and four fixed writebacks."""
     with zipfile.ZipFile(ipa_path) as archive:
         data = archive.read("Payload/Cainiao4iPhone.app/Cainiao4iPhone")
     if hashlib.sha256(data).hexdigest() != EXPECTED_SHA256:
         raise ValueError("unexpected Cainiao executable digest")
     read = image_reader(data)
+    for name, cfstring, instruction, opcode, source in INPUT_FIELDS:
+        pointer, length = struct.unpack("<QQ", read(cfstring + 16, 16))
+        if read(pointer, length) != name.encode() or length != len(name):
+            raise ValueError(f"input field mismatch for {name}")
+        if struct.unpack("<I", read(instruction, 4))[0] != opcode:
+            raise ValueError(f"input dictionary instruction mismatch for {name}")
+        print(f"input {name} <- {source}")
     decoded = {}
     for destination, source, mask, length, key_length, constant, mode, expected in KEYS:
         encoded = read(source, length)
