@@ -1118,3 +1118,13 @@ work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signat
 最新一轮设备日志中，`SecurityGuardOpenSecureSignature signRequest:authCode:` 执行 60 次，全部为 `requestType=3`，返回 40 字符的字符串；`SecurityGuardOpenUnifiedSecurity getSecurityFactors:error:` 执行 161 次，全部返回字典（157 次 4 项、4 次 5 项），且均含 `x-sign`、`x-mini-wua`、`x-sgext` 三个键。`SecurityGuardOpenMiddleTierGeneric getMiniWua:error:` 和 `getWua:error:` 已挂钩但没有执行。此前离线的 50 字节候选来自另一条合成输入路径，不能与上述 40 字符结果直接等同；Unified 返回值的字段内容和长度仍待对照。设备侧已证明真实初始化与返回结构，**尚未得到可在 Scripting 中独立运行的算法或签名输入输出向量**。
 
 随后一次设备日志进一步核对 Unified 返回字段的**长度**：148 次返回均含 `x-sign`（均为 102 字符）、`x-mini-wua`（81 字符 1 次、177 字符 18 次、217 字符 129 次）和 `x-sgext`（152 字符 9 次、156 字符 139 次）。同一轮直接签名 50 次，均为 `requestType=3`、40 字符返回。长度只说明输出形状，不能反推出值或算法；尤其不能把先前的 50 字节离线候选直接称作 102 字符的 Unified `x-sign`。设备初始化、路由、方法选择、返回容器与字段形状的只读验证至此已覆盖，下一步应集中构造无凭据的固定输入对照和移植 Unified 实际算法，不再反复增加同类状态探针。
+
+### Unified 返回键与原生槽位
+
+`verify_unified_output_keys.py` 对固定主程序摘要执行只读复核：`0x102b2a388` 解码器使用 `(source-constant) XOR key`，`0x102b2a5c0` 使用 `(source XOR constant)-key`。从 `getSecurityFactors:error:` 的六个惰性解码初始化点还原出 `wua`、`x-us`、`x-mini-wua`、`x-umt`、`x-sgext`、`x-sign`，均为字段名，不含字段值。`0x102b5a08c` 的原生调用返回后，字典写回的四个固定字段依次为 `x-mini-wua ← [sp+0x38]`、`x-umt ← [sp+0x30]`、`x-sgext ← [sp+0x20]`、`x-sign ← [sp+0x18]`；`wua` 和 `x-us` 走条件写入分支。脚本同时核对 CFString 长度、运行时字符串目标及四处写回指令。复现：
+
+```sh
+python3 -B reverse-engineering/cainiao-noad-8.10.703/signature/verify_unified_output_keys.py reverse-engineering/cainiao-noad-8.10.703/Cainiao_8.10.703_NoAd.ipa
+```
+
+这定位了核心调用的输出槽与三个小组件字段的对应关系，但**尚未复现核心调用如何填充这些槽**。固定请求向量仍需在不记录凭据的前提下设计；当前真实设备返回长度可作为将来对照的形状检查，不能替代同输入同熵的数值比对。
