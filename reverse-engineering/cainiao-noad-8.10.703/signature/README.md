@@ -1130,3 +1130,7 @@ python3 -B reverse-engineering/cainiao-noad-8.10.703/signature/verify_unified_ou
 ```
 
 这定位了核心调用的输出槽与三个小组件字段的对应关系，但**尚未复现核心调用如何填充这些槽**。固定请求向量仍需在不记录凭据的前提下设计；当前真实设备返回长度可作为将来对照的形状检查，不能替代同输入同熵的数值比对。
+
+继续复核同一 `getSecurityFactors:error:` 的惰性字符串解码：除上层 `factorSign` 传来的六个字段外，包装器还按键读取 `signKey`、`miniWua`、`bizId`、`flag`、`authCode`、`requestId`。这六个键是否存在及其值取决于具体调用方；**不能因为包装器会读取就填入猜测值**。`verify_unified_output_keys.py` 现对 12 个请求键的固定 CFString 目标、三种原生解码公式和实际字符串逐项核对。新增的解码公式为 `((source XOR key)+constant)&255`，对应 `0x102b2c484`。
+
+这些键名也暴露了旧离线原始 ABI 探针的一处错位：`probe_unified_boundary.py` 将合成 `api` 字符串放在请求结构 `+0x58`，但包装器在 `0x102b59ea0..0x102b59ec8` 从 `api` 对象向 `sp+0x110` 写指针与长度，即请求起点 `sp+0xd0` 的 `+0x40`；`+0x58` 在 `0x102b59ecc..0x102b59ef4` 来自组装后的 `extendParas`。现仅交换这两个合成槽，仍明确标记 `extendParas` 的真实组装未模拟。重跑有路由和无路由两组原生探针后，前者仍停在 `0x102b9bb6c` 的空对象读取，后者仍缺 `(2,23,1,0)`；修正布局没有解除初始化缺口。证据文件已同步更新。

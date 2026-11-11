@@ -16,6 +16,28 @@ KEYS = (
     (0x1068FC6DC, 0x104826C62, 0x1048259A8, 6, 4, 95, "xor_subtract", "x-umt"),
     (0x1068FC6D3, 0x104825D48, 0x1048259A4, 8, 4, 123, "subtract_xor", "x-sgext"),
     (0x1068FC6CB, 0x104826C59, 0x104826C60, 7, 2, 95, "subtract_xor", "x-sign"),
+    (0x1068FC6FA, 0x104826C7D, 0x104826C87, 10, 3, 165, "xor_add", "requestId"),
+    (0x1068FC705, 0x104826C8A, 0x104826C90, 6, 3, 249, "subtract_xor", "bizId"),
+    (0x1068FC70C, 0x104825D50, 0x104825980, 8, 4, 231, "xor_add", "miniWua"),
+    (0x1068FC715, 0x104825D58, 0x104826C93, 8, 2, 83, "xor_subtract", "signKey"),
+    (0x1068FC71E, 0x104826C95, 0x104826CA1, 12, 3, 105, "xor_subtract", "extendParas"),
+    (0x1068FC72B, 0x104827F30, 0x104825984, 4, 4, 85, "xor_add", "env"),
+    (0x1068FC730, 0x104827F34, 0x104825988, 4, 4, 245, "xor_subtract", "api"),
+    (0x1068FC735, 0x104826CA4, 0x10482598C, 7, 4, 131, "xor_add", "useWua"),
+    (0x1068FC73D, 0x104826CAB, 0x104826CB0, 5, 3, 65, "xor_add", "data"),
+    (0x1068FC743, 0x104826CB3, 0x104826CBA, 7, 3, 47, "subtract_xor", "appkey"),
+    (0x1068FC7A7, 0x104826D1E, 0x104825994, 5, 4, 151, "xor_subtract", "flag"),
+    (0x1068FC7AD, 0x104826D23, 0x104825998, 9, 4, 121, "subtract_xor", "authCode"),
+)
+
+# The Unified wrapper looks up these CFString keys from the input dictionary.
+REQUEST_KEY_REFS = (
+    (0x10574FAF8, "appkey"), (0x10574FB18, "data"),
+    (0x10574FB38, "useWua"), (0x10574FB58, "api"),
+    (0x10574FB78, "env"), (0x10574FB98, "extendParas"),
+    (0x10574FBB8, "signKey"), (0x10574FBD8, "miniWua"),
+    (0x10574FBF8, "bizId"), (0x10574FC18, "flag"),
+    (0x10574FC38, "authCode"), (0x10574FC58, "requestId"),
 )
 
 # The final four fields are placed in NSDictionary from these post-dispatch stack slots.
@@ -84,13 +106,22 @@ def verify(ipa_path: str):
         if mode == "subtract_xor":
             value = bytes((((byte - constant) & 255) ^ key[index % key_length])
                           for index, byte in enumerate(encoded))
-        else:
+        elif mode == "xor_subtract":
             value = bytes((((byte ^ constant) - key[index % key_length]) & 255)
+                          for index, byte in enumerate(encoded))
+        else:
+            value = bytes((((byte ^ key[index % key_length]) + constant) & 255)
                           for index, byte in enumerate(encoded))
         if value != expected.encode() + b"\0":
             raise ValueError(f"key decode mismatch at {destination:#x}")
         decoded[destination] = expected
         print(f"{destination:#x} {expected}")
+
+    for cfstring, name in REQUEST_KEY_REFS:
+        runtime_string, length = struct.unpack("<QQ", read(cfstring + 16, 16))
+        if decoded.get(runtime_string) != name or length != len(name):
+            raise ValueError(f"request key mismatch for {name}")
+        print(f"request key {name}")
 
     for name, cfstring, key_instruction, key_opcode, value_instruction, value_opcode, slot in OUTPUT_SLOTS:
         runtime_string, length = struct.unpack("<QQ", read(cfstring + 16, 16))
