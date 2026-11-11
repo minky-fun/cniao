@@ -13,17 +13,22 @@ cd reverse-engineering/cainiao-noad-8.10.703/signature/device-probe
 ./build.sh
 ```
 
-输出为 `CNTrace.dylib`。本仓库当前机器只有 Command Line Tools，缺少 iPhoneOS SDK，因此这里没有预编译的 iPhone dylib。不要把 macOS SDK 编出的 dylib 装进 IPA。
+输出为 `CNTrace.dylib`。然后生成可供自签的 IPA：
+
+```sh
+python3 make_unsigned_ipa.py
+python3 verify_ipa.py Cainiao_CNTrace_unsigned.ipa
+```
+
+输出文件是 `Cainiao_CNTrace_unsigned.ipa`。它已包含探针、启动加载命令和文件共享配置，但**原始签名因修改而失效**，必须由你的自签工具重新签名后才能装机。
 
 ## 2. 注入、自签和安装
 
-用你已有的 IPA 注入与自签工具，以仓库中的固定 IPA 为输入：
+把 `Cainiao_CNTrace_unsigned.ipa` 交给你已有的自签工具：
 
-1. 将 `CNTrace.dylib` 放入 `Payload/Cainiao4iPhone.app/Frameworks/`。
-2. 给主程序增加指向 `@rpath/CNTrace.dylib` 的 `LC_LOAD_DYLIB`，保证 App 启动时加载探针。你的注入工具必须支持这一步；单纯把文件放入 IPA 不会执行它。
-3. 如需从 iPhone 的文件共享界面导出日志，在**签名前**将 App 的 `Info.plist` 中 `UIFileSharingEnabled` 设为 `true`。这会改变重打包后的应用配置。
-4. 使用你的证书重新签署嵌套 dylib 和整个 App，再安装到测试 iPhone。保留原版 App 和用户数据的备份；重签应用可能使用不同的应用身份。
-5. 在安装前检查包：
+1. 选择**重新签名**整个 IPA，包含内嵌的 `Frameworks/CNTrace.dylib`。不要再次注入探针。
+2. 安装到测试 iPhone。保留原版 App 和用户数据的备份；重签应用可能使用不同的应用身份。
+3. 如工具导出了已签 IPA，在安装前检查：
 
 ```sh
 python3 verify_ipa.py /path/to/your-signed-Cainiao.ipa
@@ -33,7 +38,13 @@ python3 verify_ipa.py /path/to/your-signed-Cainiao.ipa
 
 ## 3. 运行与回传
 
-启动重签的菜鸟，进入触发包裹查询的页面，等待约 30 秒，然后彻底关闭 App。通过 iPhone 文件共享导出 `Documents/CNTrace.log`。若你的工具能访问 App 沙盒，也可以直接导出该文件。发回日志即可，**不要**发 Cookie、sid、authCode 或抓包原文。
+启动重签的菜鸟，进入触发包裹查询的页面，等待约 30 秒，然后彻底关闭 App。导出日志：
+
+1. 用数据线连接 iPhone 和 Mac，在手机上点“信任”，在 Mac 的 Finder 侧边栏选择这台 iPhone。
+2. 打开 Finder 的“文件”标签，找到重签后的菜鸟应用。
+3. 把 `CNTrace.log` 拖到 Mac 桌面，再把这个文件发给我。文件位于 App 的 `Documents` 目录，Finder 文件共享通常直接显示该目录的内容。
+
+若 Finder 没有显示该应用或日志，让我知道自签工具名称及安装后的应用名称；先不要重装或删除 App，以免清掉日志。**不要**发 Cookie、sid、authCode 或抓包原文。
 
 预期至少出现 `target_uuid_match 1` 和对应的 `*_hooked 1`。`*_enter 1` 代表真实流程到达该方法；`*_return_positive 0/1` 或 `*_return_nonzero 0/1` 可确定初始化停在哪一步。若 App 启动即闪退，请提供系统崩溃日志和注入工具名称、版本，不需要账号资料。
 
