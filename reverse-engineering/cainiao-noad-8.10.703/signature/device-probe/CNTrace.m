@@ -1,0 +1,148 @@
+#import <Foundation/Foundation.h>
+#import <mach-o/dyld.h>
+#import <mach-o/loader.h>
+#import <objc/runtime.h>
+#include <fcntl.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+
+static uintptr_t (*main_initialize_original)(id, SEL, id);
+static uintptr_t (*middle_initialize_original)(id, SEL, id);
+static uintptr_t (*security_initialize_original)(id, SEL, id, id);
+static uintptr_t (*security_private_initialize_original)(id, SEL, id, id);
+static bool main_hooked;
+static bool middle_hooked;
+static bool security_hooked;
+static bool security_private_hooked;
+static bool image_matches;
+
+// Write only event names and Boolean results to the app's Documents directory.
+static void trace_event(const char *event, bool value) {
+    const char *home = getenv("HOME");
+    if (home == NULL) return;
+    char path[1024];
+    int path_length = snprintf(path, sizeof(path), "%s/Documents/CNTrace.log", home);
+    if (path_length < 0 || (size_t)path_length >= sizeof(path)) return;
+    int fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0600);
+    if (fd < 0) return;
+    char line[160];
+    int length = snprintf(line, sizeof(line), "%lld %s %d\n", (long long)time(NULL), event, value ? 1 : 0);
+    if (length > 0 && (size_t)length < sizeof(line)) (void)write(fd, line, (size_t)length);
+    close(fd);
+}
+
+// Check the main executable UUID before installing hooks for this fixed IPA.
+static bool matches_target_image(void) {
+    static const unsigned char expected[16] = {
+        0xb1, 0x60, 0x8e, 0x9a, 0x42, 0x7d, 0x37, 0xad,
+        0x9f, 0xc9, 0x26, 0x97, 0xb4, 0x6c, 0x18, 0x88
+    };
+    const struct mach_header *header = _dyld_get_image_header(0);
+    if (header == NULL || header->magic != MH_MAGIC_64) return false;
+    const struct mach_header_64 *header64 = (const struct mach_header_64 *)header;
+    const unsigned char *command = (const unsigned char *)(header64 + 1);
+    for (uint32_t index = 0; index < header64->ncmds; index++) {
+        const struct load_command *load = (const struct load_command *)command;
+        if (load->cmdsize < sizeof(*load)) return false;
+        if (load->cmd == LC_UUID) {
+            if (load->cmdsize < sizeof(struct uuid_command)) return false;
+            return memcmp(((const struct uuid_command *)load)->uuid, expected, sizeof(expected)) == 0;
+        }
+        command += load->cmdsize;
+    }
+    return false;
+}
+
+// Record whether MainPlugin returned a usable router without reading its inputs.
+static uintptr_t traced_main_initialize(id self, SEL selector, id input) {
+    trace_event("main_enter", true);
+    uintptr_t result = main_initialize_original(self, selector, input);
+    trace_event("main_return_nonzero", result != 0);
+    return result;
+}
+
+// Record whether MiddleTierPlugin returned a usable router.
+static uintptr_t traced_middle_initialize(id self, SEL selector, id input) {
+    trace_event("middle_enter", true);
+    uintptr_t result = middle_initialize_original(self, selector, input);
+    trace_event("middle_return_nonzero", result != 0);
+    return result;
+}
+
+// Record the public SecurityGuard initialization result without input contents.
+static uintptr_t traced_security_initialize(id self, SEL selector, id auth_code, id bundle_path) {
+    trace_event("security_enter", true);
+    uintptr_t result = security_initialize_original(self, selector, auth_code, bundle_path);
+    trace_event("security_return_positive", (intptr_t)result > 0);
+    return result;
+}
+
+// Record the private SecurityGuard initialization result without input contents.
+static uintptr_t traced_security_private_initialize(id self, SEL selector, id auth_code, id bundle_path) {
+    trace_event("security_private_enter", true);
+    uintptr_t result = security_private_initialize_original(self, selector, auth_code, bundle_path);
+    trace_event("security_private_return_positive", (intptr_t)result > 0);
+    return result;
+}
+
+// Install each hook once when its Objective-C class becomes available.
+static void install_hooks(void) {
+    if (!image_matches) return;
+    Class main_class = objc_getClass("MainPlugin");
+    if (!main_hooked && main_class != Nil) {
+        Method method = class_getInstanceMethod(main_class, @selector(initializePlugin:));
+        if (method != NULL) {
+            main_initialize_original = (void *)method_setImplementation(method, (IMP)traced_main_initialize);
+            main_hooked = true;
+            trace_event("main_hooked", true);
+        }
+    }
+    Class middle_class = objc_getClass("MiddleTierPlugin");
+    if (!middle_hooked && middle_class != Nil) {
+        Method method = class_getInstanceMethod(middle_class, @selector(initializePlugin:));
+        if (method != NULL) {
+            middle_initialize_original = (void *)method_setImplementation(method, (IMP)traced_middle_initialize);
+            middle_hooked = true;
+            trace_event("middle_hooked", true);
+        }
+    }
+    Class security_class = objc_getClass("SecurityGuardOpenInitialize");
+    if (security_class != Nil) {
+        if (!security_hooked) {
+            Method method = class_getClassMethod(security_class, @selector(initialize:withCustomBundlePath:));
+            if (method != NULL) {
+                security_initialize_original = (void *)method_setImplementation(method, (IMP)traced_security_initialize);
+                security_hooked = true;
+                trace_event("security_hooked", true);
+            }
+        }
+        if (!security_private_hooked) {
+            Method method = class_getInstanceMethod(security_class, @selector(privateInitialize:withCustomBundlePath:));
+            if (method != NULL) {
+                security_private_initialize_original = (void *)method_setImplementation(method, (IMP)traced_security_private_initialize);
+                security_private_hooked = true;
+                trace_event("security_private_hooked", true);
+            }
+        }
+    }
+}
+
+// Retry installation as images load; the constructor also handles already loaded classes.
+static void image_added(const struct mach_header *header, intptr_t slide) {
+    (void)header;
+    (void)slide;
+    install_hooks();
+}
+
+// Start the probe before the app's own startup code runs.
+__attribute__((constructor)) static void start_probe(void) {
+    image_matches = matches_target_image();
+    trace_event("target_uuid_match", image_matches);
+    if (!image_matches) return;
+    install_hooks();
+    _dyld_register_func_for_add_image(image_added);
+}
