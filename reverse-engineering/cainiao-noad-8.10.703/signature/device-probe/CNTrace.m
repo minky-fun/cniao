@@ -3,6 +3,7 @@
 #import <mach-o/dyld.h>
 #import <mach-o/loader.h>
 #import <objc/runtime.h>
+#include <mach/mach.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdbool.h>
@@ -24,6 +25,15 @@ static bool image_matches;
 static pthread_mutex_t hook_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static void install_hooks(void);
+static void trace_event(const char *event, bool value);
+
+// Read a pointer from this process without dereferencing an unverified address.
+static bool read_pointer(uintptr_t address, uintptr_t *value) {
+    vm_size_t bytes_read = 0;
+    kern_return_t result = vm_read_overwrite(mach_task_self(), (vm_address_t)address,
+                                             sizeof(*value), (vm_address_t)value, &bytes_read);
+    return result == KERN_SUCCESS && bytes_read == sizeof(*value);
+}
 
 // Write only event names and Boolean results to the app's Documents directory.
 static void trace_event(const char *event, bool value) {
@@ -62,11 +72,35 @@ static bool matches_target_image(void) {
     return false;
 }
 
+// Record whether the fixed binary's dispatcher and SDK context slots are populated.
+static void trace_sdk_state(void) {
+    uintptr_t slide = (uintptr_t)_dyld_get_image_vmaddr_slide(0);
+    uintptr_t dispatcher = 0;
+    uintptr_t unified = 0;
+    uintptr_t context = 0;
+    bool dispatcher_read = read_pointer(0x1068f6788 + slide, &dispatcher);
+    bool unified_read = read_pointer(0x1068fbe50 + slide, &unified);
+    bool context_read = read_pointer(0x1068f9e78 + slide, &context);
+    trace_event("global_slots_readable", dispatcher_read && unified_read && context_read);
+    trace_event("open_dispatcher_present", dispatcher_read && dispatcher != 0);
+    trace_event("unified_dispatcher_present", unified_read && unified != 0);
+    trace_event("sdk_context_present", context_read && context != 0);
+    if (context_read && context != 0) {
+        uintptr_t auth_field = 0;
+        uintptr_t config_field = 0;
+        bool auth_read = read_pointer(context + 0x98, &auth_field);
+        bool config_read = read_pointer(context + 0xa8, &config_field);
+        trace_event("sdk_auth_field_present", auth_read && auth_field != 0);
+        trace_event("sdk_config_field_present", config_read && config_field != 0);
+    }
+}
+
 // Record whether MainPlugin returned a usable router without reading its inputs.
 static uintptr_t traced_main_initialize(id self, SEL selector, id input) {
     trace_event("main_enter", true);
     uintptr_t result = main_initialize_original(self, selector, input);
     trace_event("main_return_nonzero", result != 0);
+    trace_sdk_state();
     return result;
 }
 
@@ -75,6 +109,7 @@ static uintptr_t traced_middle_initialize(id self, SEL selector, id input) {
     trace_event("middle_enter", true);
     uintptr_t result = middle_initialize_original(self, selector, input);
     trace_event("middle_return_nonzero", result != 0);
+    trace_sdk_state();
     return result;
 }
 
@@ -94,6 +129,7 @@ static uintptr_t traced_security_private_initialize(id self, SEL selector, id au
     install_hooks();
     uintptr_t result = security_private_initialize_original(self, selector, auth_code, bundle_path);
     trace_event("security_private_return_positive", (intptr_t)result > 0);
+    trace_sdk_state();
     return result;
 }
 
@@ -103,7 +139,7 @@ static void install_hooks(void) {
     pthread_mutex_lock(&hook_lock);
     Class main_class = objc_getClass("MainPlugin");
     if (!main_hooked && main_class != Nil) {
-        Method method = class_getInstanceMethod(main_class, @selector(initializePlugin:));
+        Method method = class_getClassMethod(main_class, @selector(initializePlugin:));
         if (method != NULL) {
             main_initialize_original = (void *)method_getImplementation(method);
             method_setImplementation(method, (IMP)traced_main_initialize);
@@ -113,7 +149,7 @@ static void install_hooks(void) {
     }
     Class middle_class = objc_getClass("MiddleTierPlugin");
     if (!middle_hooked && middle_class != Nil) {
-        Method method = class_getInstanceMethod(middle_class, @selector(initializePlugin:));
+        Method method = class_getClassMethod(middle_class, @selector(initializePlugin:));
         if (method != NULL) {
             middle_initialize_original = (void *)method_getImplementation(method);
             method_setImplementation(method, (IMP)traced_middle_initialize);
@@ -151,6 +187,11 @@ static void install_hooks_on_main_queue(void *context) {
     install_hooks();
     trace_event("main_class_on_main_queue", objc_getClass("MainPlugin") != Nil);
     trace_event("middle_class_on_main_queue", objc_getClass("MiddleTierPlugin") != Nil);
+    Class main_class = objc_getClass("MainPlugin");
+    Class middle_class = objc_getClass("MiddleTierPlugin");
+    trace_event("main_class_method_available", main_class != Nil && class_getClassMethod(main_class, @selector(initializePlugin:)) != NULL);
+    trace_event("middle_class_method_available", middle_class != Nil && class_getClassMethod(middle_class, @selector(initializePlugin:)) != NULL);
+    trace_sdk_state();
 }
 
 // Retry installation as images load; the constructor also handles already loaded classes.

@@ -2,7 +2,7 @@
 
 此探针只适用于仓库中的 `Cainiao_8.10.703_NoAd.ipa`（主程序 UUID `b1608e9a-427d-37ad-9fc9-2697b46c1888`）。它在 App 进程内记录四个 Objective-C 初始化方法的进入和返回状态，用于判断离线模型缺失的真实初始化链是否执行。**它不是本地签名实现，也不能让 Scripting 小组件立即自动签名。**
 
-日志只包含时间戳、事件名和 `0/1`，不记录 `authCode`、Cookie、sid、签名值、参数内容或原始地址。日志留在该 App 的 `Documents/CNTrace.log`，探针本身不联网。
+日志只包含时间戳、事件名和 `0/1`，不记录 `authCode`、Cookie、sid、签名值、参数内容或原始地址。第三版还只读检查分发器与 SDK 上下文槽是否为空，不输出其内容。日志留在该 App 的 `Documents/CNTrace.log`，探针本身不联网。
 
 ## 1. 编译
 
@@ -50,8 +50,10 @@ python3 verify_ipa.py /path/to/your-signed-Cainiao.ipa
 
 ## 当前限制
 
-首版已在 iPhone 上确认能加载并记录私有初始化。第二版仍需装机验证；它只记录 ObjC 初始化边界，不能确定 VM 内部配置对象的全部字段，也不能生成 `x-sign` 或 `x-mini-wua`。
+前两版已在 iPhone 上确认能加载并记录公开与私有初始化。第三版仍需装机验证；它不能确定 VM 内部配置对象的全部字段，也不能生成 `x-sign` 或 `x-mini-wua`。
 
 ## 首轮设备结果与修正
 
 2026-11-11 的首轮设备日志显示 `target_uuid_match 1`，且 `security_private_enter 1` 与 `security_private_return_positive 1`。这证明目标 App 真实执行了私有初始化方法并得到正返回；不能仅凭此认定签名已可用。首版误把公开 `initialize:withCustomBundlePath:` 当成类方法，实际它与私有方法同在实例方法表中；第二版已修正钩子类型，并在主队列和私有初始化入口重试另外两个插件钩子。
+
+第二轮设备日志显示公开与私有初始化均进入并返回正值，`MainPlugin` 与 `MiddleTierPlugin` 类在私有初始化时已存在，但两个 `initializePlugin:` 实例方法钩子没有找到方法。第三版改查类方法，并在初始化返回后检查固定样本的分发器、SDK 上下文及两个关键字段是否已设置。只报告状态，不输出指针或字段值。
