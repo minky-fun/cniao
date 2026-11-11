@@ -30,6 +30,28 @@
     "arc4random_calls": 1
   },
   "registration_callback_executed": false,
+  "bounded_registration_model": {
+    "count": 36,
+    "first_command": [
+      1,
+      1,
+      1,
+      0
+    ],
+    "last_command": [
+      1,
+      11,
+      23,
+      0
+    ],
+    "next_boundary": "_pthread_attr_init",
+    "reached_sites": [
+      "x17_from_input",
+      "runtime_byte_write"
+    ],
+    "registration_callbacks_modeled": true,
+    "pthread_attr_init_executed": false
+  },
   "config_table_lookup_reached": false,
   "sdk_constructor_reached": false,
   "real_initialization_observed": false,
