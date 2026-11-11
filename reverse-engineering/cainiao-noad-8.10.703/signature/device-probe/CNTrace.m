@@ -17,10 +17,18 @@ static uintptr_t (*main_initialize_original)(id, SEL, uintptr_t);
 static uintptr_t (*middle_initialize_original)(id, SEL, uintptr_t);
 static uintptr_t (*security_initialize_original)(id, SEL, uintptr_t, uintptr_t);
 static uintptr_t (*security_private_initialize_original)(id, SEL, uintptr_t, uintptr_t);
+static uintptr_t (*mtop_sign_original)(id, SEL, uintptr_t, uintptr_t);
+static uintptr_t (*legacy_sign_original)(id, SEL, uintptr_t, uintptr_t);
+static uintptr_t (*middle_sign_original)(id, SEL, uintptr_t, uintptr_t);
+static uintptr_t (*secure_sign_original)(id, SEL, uintptr_t, uintptr_t);
 static bool main_hooked;
 static bool middle_hooked;
 static bool security_hooked;
 static bool security_private_hooked;
+static bool mtop_sign_hooked;
+static bool legacy_sign_hooked;
+static bool middle_sign_hooked;
+static bool secure_sign_hooked;
 static bool image_matches;
 static pthread_mutex_t hook_lock = PTHREAD_MUTEX_INITIALIZER;
 
@@ -133,6 +141,50 @@ static uintptr_t traced_security_private_initialize(id self, SEL selector, uintp
     return result;
 }
 
+// Observe the outer MTOP signing boundary without recording its request or signature.
+static uintptr_t traced_mtop_sign(id self, SEL selector, uintptr_t parameters, uintptr_t input) {
+    trace_event("mtop_sign_enter", true);
+    uintptr_t result = mtop_sign_original(self, selector, parameters, input);
+    trace_event("mtop_sign_return_nonzero", result != 0);
+    return result;
+}
+
+// Observe the older security signing boundary without recording its inputs.
+static uintptr_t traced_legacy_sign(id self, SEL selector, uintptr_t parameters, uintptr_t input) {
+    trace_event("legacy_sign_enter", true);
+    uintptr_t result = legacy_sign_original(self, selector, parameters, input);
+    trace_event("legacy_sign_return_nonzero", result != 0);
+    return result;
+}
+
+// Observe the MiddleTier signing boundary without reading the returned object.
+static uintptr_t traced_middle_sign(id self, SEL selector, uintptr_t request, uintptr_t error) {
+    trace_event("middle_sign_enter", true);
+    uintptr_t result = middle_sign_original(self, selector, request, error);
+    trace_event("middle_sign_return_nonzero", result != 0);
+    return result;
+}
+
+// Observe the secure signature boundary without reading authCode or the result.
+static uintptr_t traced_secure_sign(id self, SEL selector, uintptr_t request, uintptr_t auth_code) {
+    trace_event("secure_sign_enter", true);
+    uintptr_t result = secure_sign_original(self, selector, request, auth_code);
+    trace_event("secure_sign_return_nonzero", result != 0);
+    return result;
+}
+
+// Hook the one available method kind while preserving the original ABI registers.
+static bool install_sign_hook(Class target, SEL selector, IMP replacement,
+                              uintptr_t (**original)(id, SEL, uintptr_t, uintptr_t)) {
+    if (target == Nil) return false;
+    Method method = class_getInstanceMethod(target, selector);
+    if (method == NULL) method = class_getClassMethod(target, selector);
+    if (method == NULL) return false;
+    *original = (void *)method_getImplementation(method);
+    method_setImplementation(method, replacement);
+    return true;
+}
+
 // Install each hook once when its Objective-C class becomes available.
 static void install_hooks(void) {
     if (!image_matches) return;
@@ -177,6 +229,26 @@ static void install_hooks(void) {
                 trace_event("security_private_hooked", true);
             }
         }
+    }
+    if (!mtop_sign_hooked) {
+        mtop_sign_hooked = install_sign_hook(objc_getClass("TBSDKSecurity"), @selector(sign:input:),
+                                             (IMP)traced_mtop_sign, &mtop_sign_original);
+        if (mtop_sign_hooked) trace_event("mtop_sign_hooked", true);
+    }
+    if (!legacy_sign_hooked) {
+        legacy_sign_hooked = install_sign_hook(objc_getClass("TBSDkSignUtility"), @selector(sign:input:),
+                                               (IMP)traced_legacy_sign, &legacy_sign_original);
+        if (legacy_sign_hooked) trace_event("legacy_sign_hooked", true);
+    }
+    if (!middle_sign_hooked) {
+        middle_sign_hooked = install_sign_hook(objc_getClass("SecurityGuardOpenMiddleTierGeneric"), @selector(getSign:error:),
+                                               (IMP)traced_middle_sign, &middle_sign_original);
+        if (middle_sign_hooked) trace_event("middle_sign_hooked", true);
+    }
+    if (!secure_sign_hooked) {
+        secure_sign_hooked = install_sign_hook(objc_getClass("SecurityGuardOpenSecureSignature"), @selector(signRequest:authCode:),
+                                               (IMP)traced_secure_sign, &secure_sign_original);
+        if (secure_sign_hooked) trace_event("secure_sign_hooked", true);
     }
     pthread_mutex_unlock(&hook_lock);
 }

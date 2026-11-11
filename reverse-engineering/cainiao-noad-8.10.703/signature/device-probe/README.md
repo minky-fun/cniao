@@ -2,7 +2,7 @@
 
 此探针只适用于仓库中的 `Cainiao_8.10.703_NoAd.ipa`（主程序 UUID `b1608e9a-427d-37ad-9fc9-2697b46c1888`）。它在 App 进程内记录四个 Objective-C 初始化方法的进入和返回状态，用于判断离线模型缺失的真实初始化链是否执行。**它不是本地签名实现，也不能让 Scripting 小组件立即自动签名。**
 
-日志只包含时间戳、事件名和 `0/1`，不记录 `authCode`、Cookie、sid、签名值、参数内容或原始地址。第三版还只读检查分发器与 SDK 上下文槽是否为空，不输出其内容。日志留在该 App 的 `Documents/CNTrace.log`，探针本身不联网。
+日志只包含时间戳、事件名和 `0/1`，不记录 `authCode`、Cookie、sid、签名值、参数内容或原始地址。探针只读检查分发器与 SDK 上下文槽是否为空，并记录四个签名入口的调用与非空返回，不输出其内容。日志留在该 App 的 `Documents/CNTrace.log`，探针本身不联网。
 
 ## 1. 编译
 
@@ -38,7 +38,7 @@ python3 verify_ipa.py /path/to/your-signed-Cainiao.ipa
 
 ## 3. 运行与回传
 
-如果这是第二次安装探针，先在 Finder 文件共享中删除旧的 `CNTrace.log`，避免两轮日志混在一起。随后启动重签的菜鸟，进入触发包裹查询的页面，等待约 30 秒，然后彻底关闭 App。导出日志：
+如果这是第二次安装探针，先在 Finder 文件共享中删除旧的 `CNTrace.log`，避免两轮日志混在一起。随后启动重签的菜鸟，进入包裹列表并手动刷新一次，等待约 30 秒，然后彻底关闭 App。导出日志：
 
 1. 用数据线连接 iPhone 和 Mac，在手机上点“信任”，在 Mac 的 Finder 侧边栏选择这台 iPhone。
 2. 打开 Finder 的“文件”标签，找到重签后的菜鸟应用。
@@ -50,7 +50,7 @@ python3 verify_ipa.py /path/to/your-signed-Cainiao.ipa
 
 ## 当前限制
 
-前两版已在 iPhone 上确认能加载并记录公开与私有初始化。第三版仍需装机验证；它不能确定 VM 内部配置对象的全部字段，也不能生成 `x-sign` 或 `x-mini-wua`。
+第四版已在 iPhone 上确认能加载并记录完整插件初始化及 SDK 上下文字段是否为空。第五版新增签名入口探针，仍需装机验证；它不能生成 `x-sign` 或 `x-mini-wua`。
 
 ## 首轮设备结果与修正
 
@@ -58,4 +58,6 @@ python3 verify_ipa.py /path/to/your-signed-Cainiao.ipa
 
 第二轮设备日志显示公开与私有初始化均进入并返回正值，`MainPlugin` 与 `MiddleTierPlugin` 类在私有初始化时已存在，但两个 `initializePlugin:` 实例方法钩子没有找到方法。第三版改查类方法，并在初始化返回后检查固定样本的分发器、SDK 上下文及两个关键字段是否已设置。只报告状态，不输出指针或字段值。
 
-第三版在设备上闪退。系统崩溃报告显示 `traced_main_initialize` 内发生 `objc_storeStrong` → `objc_retain`，无效地址为 `0x20`。这是探针把插件原生入参声明成 Objective-C `id` 后由 ARC 自动保留造成的。第四版将钩子参数声明为原始 `uintptr_t`，关闭 ARC；构建后确认 dylib 不再引用 `objc_retain` 或 `objc_storeStrong`。第四版仍需设备验证。
+第三版在设备上闪退。系统崩溃报告显示 `traced_main_initialize` 内发生 `objc_storeStrong` → `objc_retain`，无效地址为 `0x20`。这是探针把插件原生入参声明成 Objective-C `id` 后由 ARC 自动保留造成的。第四版将钩子参数声明为原始 `uintptr_t`，关闭 ARC；构建后确认 dylib 不再引用 `objc_retain` 或 `objc_storeStrong`。
+
+第四版设备日志显示 `MainPlugin`、公开与私有 SecurityGuard、`MiddleTierPlugin` 均进入并返回有效状态；开放分发器、Unified 分发器和 SDK 上下文均非空，`ctx+0x98` 与离线切片缺失的 `ctx+0xa8` 也非空。第五版转向四个已定位的签名方法，只记录是否调用以及返回指针是否为空，用来确定包裹查询实际使用的签名分支。此结果仍不足以宣称小组件已有可用本地签名。
