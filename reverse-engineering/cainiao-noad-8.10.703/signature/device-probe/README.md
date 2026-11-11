@@ -57,3 +57,5 @@ python3 verify_ipa.py /path/to/your-signed-Cainiao.ipa
 2026-11-11 的首轮设备日志显示 `target_uuid_match 1`，且 `security_private_enter 1` 与 `security_private_return_positive 1`。这证明目标 App 真实执行了私有初始化方法并得到正返回；不能仅凭此认定签名已可用。首版误把公开 `initialize:withCustomBundlePath:` 当成类方法，实际它与私有方法同在实例方法表中；第二版已修正钩子类型，并在主队列和私有初始化入口重试另外两个插件钩子。
 
 第二轮设备日志显示公开与私有初始化均进入并返回正值，`MainPlugin` 与 `MiddleTierPlugin` 类在私有初始化时已存在，但两个 `initializePlugin:` 实例方法钩子没有找到方法。第三版改查类方法，并在初始化返回后检查固定样本的分发器、SDK 上下文及两个关键字段是否已设置。只报告状态，不输出指针或字段值。
+
+第三版在设备上闪退。系统崩溃报告显示 `traced_main_initialize` 内发生 `objc_storeStrong` → `objc_retain`，无效地址为 `0x20`。这是探针把插件原生入参声明成 Objective-C `id` 后由 ARC 自动保留造成的。第四版将钩子参数声明为原始 `uintptr_t`，关闭 ARC；构建后确认 dylib 不再引用 `objc_retain` 或 `objc_storeStrong`。第四版仍需设备验证。

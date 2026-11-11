@@ -13,10 +13,10 @@
 #include <time.h>
 #include <unistd.h>
 
-static uintptr_t (*main_initialize_original)(id, SEL, id);
-static uintptr_t (*middle_initialize_original)(id, SEL, id);
-static uintptr_t (*security_initialize_original)(id, SEL, id, id);
-static uintptr_t (*security_private_initialize_original)(id, SEL, id, id);
+static uintptr_t (*main_initialize_original)(id, SEL, uintptr_t);
+static uintptr_t (*middle_initialize_original)(id, SEL, uintptr_t);
+static uintptr_t (*security_initialize_original)(id, SEL, uintptr_t, uintptr_t);
+static uintptr_t (*security_private_initialize_original)(id, SEL, uintptr_t, uintptr_t);
 static bool main_hooked;
 static bool middle_hooked;
 static bool security_hooked;
@@ -96,7 +96,7 @@ static void trace_sdk_state(void) {
 }
 
 // Record whether MainPlugin returned a usable router without reading its inputs.
-static uintptr_t traced_main_initialize(id self, SEL selector, id input) {
+static uintptr_t traced_main_initialize(id self, SEL selector, uintptr_t input) {
     trace_event("main_enter", true);
     uintptr_t result = main_initialize_original(self, selector, input);
     trace_event("main_return_nonzero", result != 0);
@@ -105,7 +105,7 @@ static uintptr_t traced_main_initialize(id self, SEL selector, id input) {
 }
 
 // Record whether MiddleTierPlugin returned a usable router.
-static uintptr_t traced_middle_initialize(id self, SEL selector, id input) {
+static uintptr_t traced_middle_initialize(id self, SEL selector, uintptr_t input) {
     trace_event("middle_enter", true);
     uintptr_t result = middle_initialize_original(self, selector, input);
     trace_event("middle_return_nonzero", result != 0);
@@ -114,7 +114,7 @@ static uintptr_t traced_middle_initialize(id self, SEL selector, id input) {
 }
 
 // Record the public SecurityGuard initialization result without input contents.
-static uintptr_t traced_security_initialize(id self, SEL selector, id auth_code, id bundle_path) {
+static uintptr_t traced_security_initialize(id self, SEL selector, uintptr_t auth_code, uintptr_t bundle_path) {
     trace_event("security_enter", true);
     uintptr_t result = security_initialize_original(self, selector, auth_code, bundle_path);
     trace_event("security_return_positive", (intptr_t)result > 0);
@@ -122,7 +122,7 @@ static uintptr_t traced_security_initialize(id self, SEL selector, id auth_code,
 }
 
 // Record the private SecurityGuard initialization result without input contents.
-static uintptr_t traced_security_private_initialize(id self, SEL selector, id auth_code, id bundle_path) {
+static uintptr_t traced_security_private_initialize(id self, SEL selector, uintptr_t auth_code, uintptr_t bundle_path) {
     trace_event("security_private_enter", true);
     trace_event("main_class_at_private", objc_getClass("MainPlugin") != Nil);
     trace_event("middle_class_at_private", objc_getClass("MiddleTierPlugin") != Nil);

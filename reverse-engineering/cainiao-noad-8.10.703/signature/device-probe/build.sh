@@ -10,7 +10,7 @@ clang_path="$(xcrun --sdk iphoneos --find clang)"
   -arch arm64 \
   -isysroot "$sdk_path" \
   -miphoneos-version-min=13.0 \
-  -fobjc-arc \
+  -fno-objc-arc \
   -Wall -Wextra -Werror \
   -dynamiclib \
   -Wl,-install_name,@rpath/CNTrace.dylib \
