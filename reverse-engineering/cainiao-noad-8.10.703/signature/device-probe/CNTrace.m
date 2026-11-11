@@ -214,10 +214,16 @@ static uintptr_t traced_unified_factors(id self, SEL selector, uintptr_t request
     trace_event("unified_factors_is_dictionary", is_dictionary);
     if (is_dictionary) {
         NSDictionary *factors = (NSDictionary *)result;
+        id x_sign = [factors objectForKey:@"x-sign"];
+        id x_mini_wua = [factors objectForKey:@"x-mini-wua"];
+        id x_sgext = [factors objectForKey:@"x-sgext"];
         trace_event("unified_factors_count", factors.count);
-        trace_event("unified_has_x_sign", [factors objectForKey:@"x-sign"] != nil);
-        trace_event("unified_has_x_mini_wua", [factors objectForKey:@"x-mini-wua"] != nil);
-        trace_event("unified_has_x_sgext", [factors objectForKey:@"x-sgext"] != nil);
+        trace_event("unified_has_x_sign", x_sign != nil);
+        trace_event("unified_has_x_mini_wua", x_mini_wua != nil);
+        trace_event("unified_has_x_sgext", x_sgext != nil);
+        trace_event("unified_x_sign_length", [x_sign isKindOfClass:[NSString class]] ? [(NSString *)x_sign length] : 0);
+        trace_event("unified_x_mini_wua_length", [x_mini_wua isKindOfClass:[NSString class]] ? [(NSString *)x_mini_wua length] : 0);
+        trace_event("unified_x_sgext_length", [x_sgext isKindOfClass:[NSString class]] ? [(NSString *)x_sgext length] : 0);
     }
     return result;
 }

@@ -2,7 +2,7 @@
 
 此探针只适用于仓库中的 `Cainiao_8.10.703_NoAd.ipa`（主程序 UUID `b1608e9a-427d-37ad-9fc9-2697b46c1888`）。它在 App 进程内记录四个 Objective-C 初始化方法的进入和返回状态，用于判断离线模型缺失的真实初始化链是否执行。**它不是本地签名实现，也不能让 Scripting 小组件立即自动签名。**
 
-日志包含时间戳、事件名、状态 `0/1`、`requestType` 和返回容器的元素数量，不记录 `authCode`、Cookie、sid、签名值、参数内容或原始地址。探针只读检查分发器与 SDK 上下文槽是否为空，并记录签名入口的调用与非空返回。第七版仅检查返回对象是否为字符串或字典，以及字典是否含小组件使用的三个已知字段名，不输出字段值。日志留在该 App 的 `Documents/CNTrace.log`，探针本身不联网。
+日志包含时间戳、事件名、状态 `0/1`、`requestType`、返回容器的元素数量及已知字段的字符串长度，不记录 `authCode`、Cookie、sid、签名值、参数内容或原始地址。探针只读检查分发器与 SDK 上下文槽是否为空，并记录签名入口的调用与非空返回。第八版检查字典中小组件使用的三个已知字段长度，不输出字段值。日志留在该 App 的 `Documents/CNTrace.log`，探针本身不联网。
 
 ## 1. 编译
 
@@ -50,7 +50,7 @@ python3 verify_ipa.py /path/to/your-signed-Cainiao.ipa
 
 ## 当前限制
 
-第六版已在 iPhone 上确认能记录签名类型及安全因子调用。第七版新增返回容器的只读检查，仍需装机验证；它不能生成 `x-sign` 或 `x-mini-wua`。
+第七版已在 iPhone 上确认返回字典包含所需字段。第八版新增三个字段的长度检查，仍需装机验证；它不能生成 `x-sign` 或 `x-mini-wua`。
 
 ## 首轮设备结果与修正
 
@@ -65,3 +65,5 @@ python3 verify_ipa.py /path/to/your-signed-Cainiao.ipa
 第五版设备日志显示刷新包裹期间 `SecurityGuardOpenSecureSignature signRequest:authCode:` 调用 67 次，返回均非空；其他三个已挂钩入口未调用。用户确认包裹列表正常更新。第六版只增加 `requestType` 数字及 `getMiniWua:error:`、`getWua:error:`、`getSecurityFactors:error:` 的调用状态，以区分签名类型和 WUA 路径。仍未获取签名结果或完整可移植算法。
 
 第六版设备日志显示 45 次直接签名的 `requestType` 均为 `3`，166 次 Unified 安全因子调用均返回非空；mini-wua 和 wua 专用方法虽已挂钩，却没有调用。第七版核对两个返回对象的实际类型、字符串长度、字典元素数，以及 `x-sign`、`x-mini-wua`、`x-sgext` 三个已知键是否存在。仅凭非空返回不能断言包含小组件所需的所有签名头。
+
+第七版设备日志显示直接签名 60 次，均为 `requestType=3`，返回长度 40 的字符串；Unified 安全因子调用 161 次，均返回字典，157 次含 4 项、4 次含 5 项，全部包含 `x-sign`、`x-mini-wua`、`x-sgext` 键。第八版仅检查这三个值是否为字符串及其长度，以确定离线候选应对照哪条结果。未记录任何值或凭据。

@@ -1110,3 +1110,9 @@ work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signat
 现增加第二个独立执行实例：只对 **36 个已经逐次观察且返回地址列入固定白名单**的注册回调，核对 `x4` 为固定主程序代码地址、命令未重复，然后将命令和处理函数存入探针自己的路由表，按已验证的注册回调返回值 0 继续。该实例在首次 `_pthread_attr_init` 系统导入 `0x104431b8c` **调用前**停止；36 条注册的首项是 `(1,1,1,0)`，末项是 `(1,11,23,0)`。到达站点仍只有入口 `x17` 赋值和运行时字节写入，尚未读配置表或调用 SDK 构造器。此路由表是隔离探针模型，**不是**真实 App 的注册状态；线程属性与后续工作线程均未模拟。下一处需要验证 `_pthread_attr_init` 的实际参数及线程创建/任务执行顺序，再继续寻找 `x17` 的真实配置表。
 
 同一探针确认 `0x102abb85c..0x102abb86c` 把公共分发器 `0x102ae03ac` 安装到 `0x1068f6788`。再以公开合成的条件槽 0/1 分别执行 `MainPlugin` 返回片段 `0x102a84fc8..0x102a85038`，其返回值分别为空指针和 `0x102ae03ac`。由此可知 `MainPlugin` 是管理器 `+0x28` 的**条件来源之一**，但真实条件值、插件加载顺序、其他插件返回值及真实管理器字段仍未观测。上述步骤更新于 `unified-wrapper-abi-evidence.json`，不能据此认定外层 Unified 路由或本地签名已可用。
+
+## 真实 iPhone 初始化与签名路径证据（2026-11-11）
+
+用户自签固定 IPA 并注入 `device-probe/CNTrace.m` 后，在普通 iPhone 上运行和手动刷新包裹列表，确认包裹正常更新。探针只记录事件、整数和非空状态，不记录请求、签名或凭据。设备日志证明 `MainPlugin`、`SecurityGuardOpenInitialize` 的公开/私有方法、`MiddleTierPlugin` 均进入并返回有效状态；开放分发器 `0x1068f6788`、Unified 分发器 `0x1068fbe50`、SDK 上下文 `0x1068f9e78` 均非空，`ctx+0x98` 和此前离线切片缺失的 `ctx+0xa8` 也非空。**离线切片的空字段是模型缺口，不是真实 App 的初始化结果。**
+
+最新一轮设备日志中，`SecurityGuardOpenSecureSignature signRequest:authCode:` 执行 60 次，全部为 `requestType=3`，返回 40 字符的字符串；`SecurityGuardOpenUnifiedSecurity getSecurityFactors:error:` 执行 161 次，全部返回字典（157 次 4 项、4 次 5 项），且均含 `x-sign`、`x-mini-wua`、`x-sgext` 三个键。`SecurityGuardOpenMiddleTierGeneric getMiniWua:error:` 和 `getWua:error:` 已挂钩但没有执行。此前离线的 50 字节候选来自另一条合成输入路径，不能与上述 40 字符结果直接等同；Unified 返回值的字段内容和长度仍待对照。设备侧已证明真实初始化与返回结构，**尚未得到可在 Scripting 中独立运行的算法或签名输入输出向量**。
