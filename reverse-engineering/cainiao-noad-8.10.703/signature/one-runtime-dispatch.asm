@@ -24,3 +24,9 @@
 0x102ba9de8 strb w23, [x8, #0x5b8]      ; later initialization step, not executed in slice
 0x102b9bb68 ldr x8, [x8, #0x200]         ; 0x1068fe200 is zero in current slice
 0x102b9bb6c ldr x8, [x8, #8]            ; fault address 0x8
+0x102b9bb70 add x3, sp, #0x10
+0x102b9bb74 mov w0, #1
+0x102b9bb78 mov w1, #8
+0x102b9bb7c mov w2, #2
+0x102b9bb80 mov x4, #0
+0x102b9bb84 blr x8                       ; secondary router callback (1,8,2,0)

@@ -62,11 +62,29 @@ class UnifiedBoundaryProbe(SigningBoundaryProbe):
         self.registration_mode = False
         self.registration_records = []
         self.native_stages = Counter()
+        self.secondary_router_callbacks = []
+        self.native_handler_input = None
         if struct.unpack('<Q', self.cpu.mem_read(0x1066a3300, 8))[0] != 0x102b878e4:
             raise RuntimeError('One 原生分发指针与主程序数据不符')
 
     def on_instruction(self, cpu, address, size, context):
         """只建模已观察的链接环境和 C 函数；未知符号与平台消息不兜底。"""
+        # 只记录原生处理器首两个数值字段，不导出输入指针或字符串。
+        if address == 0x102ba9304:
+            argument = cpu.reg_read(ARGUMENT_REGISTERS[0])
+            first, second = struct.unpack('<QI', cpu.mem_read(argument, 12))
+            self.native_handler_input = {
+                'first_small_value': first if first <= 3 else None,
+                'second_small_value': second if second <= 0xffffffff else None,
+            }
+        # 次级路由调用入口的 x0 是上下文指针；只报告是否为空和小整数参数。
+        if address == 0x102b9ba44:
+            first, second = (cpu.reg_read(register) for register in ARGUMENT_REGISTERS[:2])
+            self.secondary_router_callbacks.append({
+                'context_is_null': first == 0,
+                'second_small_value': second if second <= 0xffffffff else None,
+                'caller': hex(cpu.reg_read(UC_ARM64_REG_X30)),
+            })
         if self.registration_mode and self.callback <= address < self.callback + 16:
             command = tuple(cpu.reg_read(register) for register in ARGUMENT_REGISTERS[:4])
             target = cpu.reg_read(ARGUMENT_REGISTERS[4])
@@ -295,6 +313,8 @@ def inspect(sample, with_native_route=True):
             'extra_import_calls': dict(probe.extra_imports),
             'bounded_objc_calls': dict(probe.runtime_calls),
             'native_stages': dict(probe.native_stages),
+            'native_handler_input': probe.native_handler_input,
+            'secondary_router_callbacks': probe.secondary_router_callbacks,
             'execution_limits': {'timeout_per_run_us': probe.execution_timeout_us, 'instruction_limit_per_run': probe.instruction_limit},
             'synthetic_dependencies': ['explicit nonzero clock and UTC timezone', 'empty synthetic SDK state directory', 'single-thread locks/TLS and deferred frees', 'limited Objective-C bundle model', 'four loader environment variables explicitly unset without reading host environment', 'fchmod/socketpair link-only slots trap if executed'],
             'monitor_calls_with_omitted_side_effects': probe.omitted_monitor_calls,
