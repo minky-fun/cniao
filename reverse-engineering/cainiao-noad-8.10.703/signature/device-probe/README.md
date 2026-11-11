@@ -38,7 +38,7 @@ python3 verify_ipa.py /path/to/your-signed-Cainiao.ipa
 
 ## 3. 运行与回传
 
-启动重签的菜鸟，进入触发包裹查询的页面，等待约 30 秒，然后彻底关闭 App。导出日志：
+如果这是第二次安装探针，先在 Finder 文件共享中删除旧的 `CNTrace.log`，避免两轮日志混在一起。随后启动重签的菜鸟，进入触发包裹查询的页面，等待约 30 秒，然后彻底关闭 App。导出日志：
 
 1. 用数据线连接 iPhone 和 Mac，在手机上点“信任”，在 Mac 的 Finder 侧边栏选择这台 iPhone。
 2. 打开 Finder 的“文件”标签，找到重签后的菜鸟应用。
@@ -50,4 +50,8 @@ python3 verify_ipa.py /path/to/your-signed-Cainiao.ipa
 
 ## 当前限制
 
-探针尚未经 iPhone 实测。只记录 ObjC 初始化边界，不能确定 VM 内部配置对象的全部字段，也不能生成 `x-sign` 或 `x-mini-wua`。拿到真实运行日志后，再按实际到达路径做第二轮有针对性的探针。
+首版已在 iPhone 上确认能加载并记录私有初始化。第二版仍需装机验证；它只记录 ObjC 初始化边界，不能确定 VM 内部配置对象的全部字段，也不能生成 `x-sign` 或 `x-mini-wua`。
+
+## 首轮设备结果与修正
+
+2026-11-11 的首轮设备日志显示 `target_uuid_match 1`，且 `security_private_enter 1` 与 `security_private_return_positive 1`。这证明目标 App 真实执行了私有初始化方法并得到正返回；不能仅凭此认定签名已可用。首版误把公开 `initialize:withCustomBundlePath:` 当成类方法，实际它与私有方法同在实例方法表中；第二版已修正钩子类型，并在主队列和私有初始化入口重试另外两个插件钩子。

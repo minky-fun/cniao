@@ -1,8 +1,10 @@
 #import <Foundation/Foundation.h>
+#import <dispatch/dispatch.h>
 #import <mach-o/dyld.h>
 #import <mach-o/loader.h>
 #import <objc/runtime.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -19,6 +21,9 @@ static bool middle_hooked;
 static bool security_hooked;
 static bool security_private_hooked;
 static bool image_matches;
+static pthread_mutex_t hook_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static void install_hooks(void);
 
 // Write only event names and Boolean results to the app's Documents directory.
 static void trace_event(const char *event, bool value) {
@@ -84,6 +89,9 @@ static uintptr_t traced_security_initialize(id self, SEL selector, id auth_code,
 // Record the private SecurityGuard initialization result without input contents.
 static uintptr_t traced_security_private_initialize(id self, SEL selector, id auth_code, id bundle_path) {
     trace_event("security_private_enter", true);
+    trace_event("main_class_at_private", objc_getClass("MainPlugin") != Nil);
+    trace_event("middle_class_at_private", objc_getClass("MiddleTierPlugin") != Nil);
+    install_hooks();
     uintptr_t result = security_private_initialize_original(self, selector, auth_code, bundle_path);
     trace_event("security_private_return_positive", (intptr_t)result > 0);
     return result;
@@ -92,11 +100,13 @@ static uintptr_t traced_security_private_initialize(id self, SEL selector, id au
 // Install each hook once when its Objective-C class becomes available.
 static void install_hooks(void) {
     if (!image_matches) return;
+    pthread_mutex_lock(&hook_lock);
     Class main_class = objc_getClass("MainPlugin");
     if (!main_hooked && main_class != Nil) {
         Method method = class_getInstanceMethod(main_class, @selector(initializePlugin:));
         if (method != NULL) {
-            main_initialize_original = (void *)method_setImplementation(method, (IMP)traced_main_initialize);
+            main_initialize_original = (void *)method_getImplementation(method);
+            method_setImplementation(method, (IMP)traced_main_initialize);
             main_hooked = true;
             trace_event("main_hooked", true);
         }
@@ -105,7 +115,8 @@ static void install_hooks(void) {
     if (!middle_hooked && middle_class != Nil) {
         Method method = class_getInstanceMethod(middle_class, @selector(initializePlugin:));
         if (method != NULL) {
-            middle_initialize_original = (void *)method_setImplementation(method, (IMP)traced_middle_initialize);
+            middle_initialize_original = (void *)method_getImplementation(method);
+            method_setImplementation(method, (IMP)traced_middle_initialize);
             middle_hooked = true;
             trace_event("middle_hooked", true);
         }
@@ -113,9 +124,10 @@ static void install_hooks(void) {
     Class security_class = objc_getClass("SecurityGuardOpenInitialize");
     if (security_class != Nil) {
         if (!security_hooked) {
-            Method method = class_getClassMethod(security_class, @selector(initialize:withCustomBundlePath:));
+            Method method = class_getInstanceMethod(security_class, @selector(initialize:withCustomBundlePath:));
             if (method != NULL) {
-                security_initialize_original = (void *)method_setImplementation(method, (IMP)traced_security_initialize);
+                security_initialize_original = (void *)method_getImplementation(method);
+                method_setImplementation(method, (IMP)traced_security_initialize);
                 security_hooked = true;
                 trace_event("security_hooked", true);
             }
@@ -123,12 +135,22 @@ static void install_hooks(void) {
         if (!security_private_hooked) {
             Method method = class_getInstanceMethod(security_class, @selector(privateInitialize:withCustomBundlePath:));
             if (method != NULL) {
-                security_private_initialize_original = (void *)method_setImplementation(method, (IMP)traced_security_private_initialize);
+                security_private_initialize_original = (void *)method_getImplementation(method);
+                method_setImplementation(method, (IMP)traced_security_private_initialize);
                 security_private_hooked = true;
                 trace_event("security_private_hooked", true);
             }
         }
     }
+    pthread_mutex_unlock(&hook_lock);
+}
+
+// Retry once the main queue starts processing work after Objective-C class registration.
+static void install_hooks_on_main_queue(void *context) {
+    (void)context;
+    install_hooks();
+    trace_event("main_class_on_main_queue", objc_getClass("MainPlugin") != Nil);
+    trace_event("middle_class_on_main_queue", objc_getClass("MiddleTierPlugin") != Nil);
 }
 
 // Retry installation as images load; the constructor also handles already loaded classes.
@@ -145,4 +167,5 @@ __attribute__((constructor)) static void start_probe(void) {
     if (!image_matches) return;
     install_hooks();
     _dyld_register_func_for_add_image(image_added);
+    dispatch_async_f(dispatch_get_main_queue(), NULL, install_hooks_on_main_queue);
 }
