@@ -1,0 +1,37 @@
+{
+  "binary_sha256": "d305a955a56094e30bc693249e455fdae9fd8ba04cc2ec66e573ca02bb0e5b61",
+  "scope": "direct synthetic 10501 handler call; not full Objective-C initialization",
+  "handler": "0x102ae93a8",
+  "synthetic_config_field_offset": "+0x38",
+  "arc4random_model": "returns zero at observed import calls",
+  "native_route_registration": {
+    "command": [
+      1,
+      1,
+      1,
+      0
+    ],
+    "handler": "0x102aecee0",
+    "registration_site": "0x102aebf18"
+  },
+  "boundary": {
+    "kind": "before_registration_callback",
+    "site": "0x102aebf18",
+    "arguments": [
+      1,
+      1,
+      1,
+      0
+    ],
+    "reached_sites": [
+      "x17_from_input",
+      "runtime_byte_write"
+    ],
+    "arc4random_calls": 1
+  },
+  "registration_callback_executed": false,
+  "config_table_lookup_reached": false,
+  "sdk_constructor_reached": false,
+  "real_initialization_observed": false,
+  "signer_available": false
+}
