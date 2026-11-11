@@ -50,7 +50,7 @@ python3 verify_ipa.py /path/to/your-signed-Cainiao.ipa
 
 ## 当前限制
 
-第七版已在 iPhone 上确认返回字典包含所需字段。第八版新增三个字段的长度检查，仍需装机验证；它不能生成 `x-sign` 或 `x-mini-wua`。
+第八版已在 iPhone 上确认三个返回字段的长度。当前设备侧状态检查已经覆盖初始化、路由、方法选择和输出形状；它不能生成 `x-sign` 或 `x-mini-wua`。
 
 ## 首轮设备结果与修正
 
@@ -67,3 +67,5 @@ python3 verify_ipa.py /path/to/your-signed-Cainiao.ipa
 第六版设备日志显示 45 次直接签名的 `requestType` 均为 `3`，166 次 Unified 安全因子调用均返回非空；mini-wua 和 wua 专用方法虽已挂钩，却没有调用。第七版核对两个返回对象的实际类型、字符串长度、字典元素数，以及 `x-sign`、`x-mini-wua`、`x-sgext` 三个已知键是否存在。仅凭非空返回不能断言包含小组件所需的所有签名头。
 
 第七版设备日志显示直接签名 60 次，均为 `requestType=3`，返回长度 40 的字符串；Unified 安全因子调用 161 次，均返回字典，157 次含 4 项、4 次含 5 项，全部包含 `x-sign`、`x-mini-wua`、`x-sgext` 键。第八版仅检查这三个值是否为字符串及其长度，以确定离线候选应对照哪条结果。未记录任何值或凭据。
+
+第八版设备日志中，Unified `x-sign` 148 次均长 102；`x-mini-wua` 的长度分布是 81/177/217，`x-sgext` 是 152/156。直接 SecureSignature 50 次均为 `requestType=3`、40 字符。Mac 的 `devicectl` 目前可从已配对的测试设备直接只读复制 `Documents/CNTrace.log`，后续读取同一探针日志无需用户在 Finder 手工导出。下一步转向固定公开输入对照和离线算法，不再为长度或非空状态重复自签。
