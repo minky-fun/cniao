@@ -8,7 +8,8 @@ import struct
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from unicorn.arm64_const import UC_ARM64_REG_PC, UC_ARM64_REG_X22, UC_ARM64_REG_X30
+from unicorn import UC_HOOK_MEM_WRITE
+from unicorn.arm64_const import UC_ARM64_REG_PC, UC_ARM64_REG_X22, UC_ARM64_REG_X24, UC_ARM64_REG_X27, UC_ARM64_REG_X30
 import probe_sds_slice as slice_probe
 from module_container import parse_container
 from probe_native import ARGUMENT_REGISTERS, EXPECTED_SHA256, NativeProbe, read_binary
@@ -64,19 +65,39 @@ class UnifiedBoundaryProbe(SigningBoundaryProbe):
         self.native_stages = Counter()
         self.secondary_router_callbacks = []
         self.native_handler_input = None
+        self.native_handler_address = None
+        self.synthetic_unified_request = None
+        self.trace_vm_arena_writes = False
+        self.tracked_vm_arenas = set()
+        self.tracked_vm_register_frames = set()
+        self.vm_last_writers = {}
+        self.vm_write_counts = Counter()
         if struct.unpack('<Q', self.cpu.mem_read(0x1066a3300, 8))[0] != 0x102b878e4:
             raise RuntimeError('One 原生分发指针与主程序数据不符')
 
     def on_instruction(self, cpu, address, size, context):
         """只建模已观察的链接环境和 C 函数；未知符号与平台消息不兜底。"""
+        # VM 新分配内存区时，只监测末尾固定窗口的写入地址。
+        if self.trace_vm_arena_writes and address == 0x102a53414:
+            self.track_vm_arena(cpu, cpu.reg_read(ARGUMENT_REGISTERS[0]))
+        if self.trace_vm_arena_writes and address == 0x102a5346c:
+            self.track_vm_register_frame(cpu, cpu.reg_read(ARGUMENT_REGISTERS[0]))
         # 只记录原生处理器首两个数值字段，不导出输入指针或字符串。
         if address == 0x102ba9304:
             argument = cpu.reg_read(ARGUMENT_REGISTERS[0])
+            self.native_handler_address = argument
             first, second, third = struct.unpack('<QI4xI', cpu.mem_read(argument, 20))
+            allocation = next((start for start, length in self.allocations.items()
+                               if start <= argument < start + length), None)
             self.native_handler_input = {
                 'first_small_value': first if first <= 3 else None,
                 'second_small_value': second,
                 'third_small_value': third,
+                'is_outer_request': argument == self.synthetic_unified_request,
+                'in_synthetic_stack': self.stack <= argument < self.stack + 0x100000,
+                'allocation_origin': hex(self.allocation_origins[allocation]) if allocation is not None else None,
+                'allocation_offset': argument - allocation if allocation is not None else None,
+                'allocation_bytes': self.allocations[allocation] if allocation is not None else None,
             }
         # 次级路由调用入口的 x0 是上下文指针；只报告是否为空和小整数参数。
         if address == 0x102b9ba44:
@@ -176,6 +197,39 @@ class UnifiedBoundaryProbe(SigningBoundaryProbe):
         cpu.reg_write(ARGUMENT_REGISTERS[0], result)
         cpu.reg_write(UC_ARM64_REG_PC, cpu.reg_read(UC_ARM64_REG_X30))
 
+    def track_vm_arena(self, cpu, arena):
+        """只为已识别的 0x40000 字节 VM 内存区末尾安装定点写入钩子。"""
+        if arena in self.tracked_vm_arenas or not arena:
+            return
+        if self.allocations.get(arena) != 0x40000 or self.allocation_origins.get(arena) != 0x102a53414:
+            raise RuntimeError('VM 内存区来源与固定样本不符')
+        self.tracked_vm_arenas.add(arena)
+        cpu.hook_add(UC_HOOK_MEM_WRITE, self.on_vm_arena_write,
+                     begin=arena + 0x3f000, end=arena + 0x3ffff)
+
+    def track_vm_register_frame(self, cpu, frame):
+        """监测已识别的 VM 寄存器帧，不记录寄存器值。"""
+        if frame in self.tracked_vm_register_frames or not frame:
+            return
+        if self.allocations.get(frame) != 0x248 or self.allocation_origins.get(frame) != 0x102a5346c:
+            raise RuntimeError('VM 寄存器帧来源与固定样本不符')
+        self.tracked_vm_register_frames.add(frame)
+        cpu.hook_add(UC_HOOK_MEM_WRITE, self.on_vm_arena_write,
+                     begin=frame + 8, end=frame + 0x247)
+
+    def on_vm_arena_write(self, cpu, access, address, size, value, context):
+        """仅记最后原生指令、VM 指令指针、虚拟源槽和次数，不保留写入值。"""
+        native_pc = cpu.reg_read(UC_ARM64_REG_PC)
+        vm_pc = cpu.reg_read(UC_ARM64_REG_X27)
+        source_slot = None
+        if native_pc == 0x102a2bb64:
+            source_index = bytes(cpu.mem_read(vm_pc + 5, 1))[0]
+            source_slot = cpu.reg_read(UC_ARM64_REG_X24) + source_index * 8
+        writer = (native_pc, vm_pc, source_slot)
+        for position in range(address, address + size):
+            self.vm_last_writers[position] = writer
+            self.vm_write_counts[position] += 1
+
 
 def verify_native_route(data):
     """执行注册片段，核对 (2,23,1,0) 的真实处理地址，不调用处理器。"""
@@ -238,7 +292,9 @@ def inspect(sample, with_native_route=True):
             raise RuntimeError('缺库负例没有到达预期依赖边界')
         missing.update(diagnostic_fields=list(diagnostic), missing_library='lvm_minilibc')
         _, library = load_module(probe, *LIBRARY, 'lvm_minilibc')
+        before_unified_load = set(probe.allocations)
         engine, loaded = load_module(probe, *UNIFIED, 'lvm_unifiedsec')
+        unified_load_allocations = set(probe.allocations) - before_unified_load
         if library['load_status'] or loaded['load_status']:
             raise RuntimeError('补齐库后仍未完成原生模块加载')
         if with_native_route:
@@ -257,6 +313,7 @@ def inspect(sample, with_native_route=True):
             raise RuntimeError('尚无已验证的普通签名引擎')
         probe.module_routes[(1, 4, 1, 0)] = (probe.signing_engine, 3, 'lvm_sig')
         request, outputs, public_arguments, error, arguments, result = (probe.allocate(size) for size in (216, 48, 16, 8, 16, 8))
+        probe.synthetic_unified_request = request
         probe.cpu.mem_write(request, bytes(216))
         probe.cpu.mem_write(outputs, bytes(48))
         # 对应原生包装器 sp+0xd0 的偏移；api 在 +0x40，扩展参数在 +0x58。
@@ -265,6 +322,12 @@ def inspect(sample, with_native_route=True):
             probe.cpu.mem_write(request + offset, struct.pack('<QI', probe.write_string(text), len(text.encode('utf8'))))
         probe.cpu.mem_write(public_arguments, struct.pack('<QQ', request, outputs))
         probe.cpu.mem_write(arguments, struct.pack('<QQ', public_arguments, error))
+        probe.trace_vm_arena_writes = True
+        for arena, origin in probe.allocation_origins.items():
+            if origin == 0x102a53414:
+                probe.track_vm_arena(probe.cpu, arena)
+            elif origin == 0x102a5346c:
+                probe.track_vm_register_frame(probe.cpu, arena)
         before = len(probe.observed_commands)
         status = None
         boundary = None
@@ -293,6 +356,37 @@ def inspect(sample, with_native_route=True):
                     raise RuntimeError('不能安全导出平台选择子名称') from None
                 boundary = {'kind': 'unsupported_objc_message', 'native_pc': hex(pc), 'return_address': hex(probe.cpu.reg_read(UC_ARM64_REG_X30)), 'selector': selector.decode('ascii')}
         slots = [index for index in range(6) if struct.unpack('<Q', probe.cpu.mem_read(outputs + 8 * index, 8))[0]]
+        vm_field_writers = None
+        if probe.native_handler_address is not None:
+            # 把 VM 指令指针压成其所在内存区的相对偏移，避免导出堆地址。
+            vm_field_writers = []
+            for offset in (0, 8, 16):
+                position = probe.native_handler_address + offset
+                writer = probe.vm_last_writers.get(position)
+                arena = next((start for start, length in probe.allocations.items()
+                              if writer is not None and start <= writer[1] < start + length), None)
+                source_arena = next((start for start, length in probe.allocations.items()
+                                     if writer is not None and writer[2] is not None
+                                     and start <= writer[2] < start + length), None)
+                source_writer = probe.vm_last_writers.get(writer[2]) if writer is not None and writer[2] is not None else None
+                source_writer_arena = next((start for start, length in probe.allocations.items()
+                                            if source_writer is not None and start <= source_writer[1] < start + length), None)
+                vm_field_writers.append({
+                    'field_offset': offset,
+                    'last_writer': hex(writer[0]) if writer is not None else None,
+                    'vm_instruction_allocation_origin': hex(probe.allocation_origins[arena]) if arena is not None else None,
+                    'vm_instruction_allocation_offset': writer[1] - arena if arena is not None else None,
+                    'vm_instruction_allocation_bytes': probe.allocations[arena] if arena is not None else None,
+                    'allocated_during_unified_load': arena in unified_load_allocations if arena is not None else None,
+                    'source_register_allocation_origin': hex(probe.allocation_origins[source_arena]) if source_arena is not None else None,
+                    'source_register_allocation_offset': writer[2] - source_arena if source_arena is not None else None,
+                    'source_register_last_writer': hex(source_writer[0]) if source_writer is not None else None,
+                    'source_register_vm_instruction_allocation_offset': source_writer[1] - source_writer_arena
+                    if source_writer_arena is not None else None,
+                    'source_register_write_count': probe.vm_write_counts[writer[2]]
+                    if writer is not None and writer[2] is not None else None,
+                    'write_count': probe.vm_write_counts[position],
+                })
         return {
             'binary_sha256': EXPECTED_SHA256,
             'scope': 'native Unified dependency and raw-ABI synthetic execution boundary; not the Objective-C wrapper, portable signer, or server validation',
@@ -315,6 +409,7 @@ def inspect(sample, with_native_route=True):
             'bounded_objc_calls': dict(probe.runtime_calls),
             'native_stages': dict(probe.native_stages),
             'native_handler_input': probe.native_handler_input,
+            'vm_field_writers': vm_field_writers,
             'secondary_router_callbacks': probe.secondary_router_callbacks,
             'execution_limits': {'timeout_per_run_us': probe.execution_timeout_us, 'instruction_limit_per_run': probe.instruction_limit},
             'synthetic_dependencies': ['explicit nonzero clock and UTC timezone', 'empty synthetic SDK state directory', 'single-thread locks/TLS and deferred frees', 'limited Objective-C bundle model', 'four loader environment variables explicitly unset without reading host environment', 'fchmod/socketpair link-only slots trap if executed'],

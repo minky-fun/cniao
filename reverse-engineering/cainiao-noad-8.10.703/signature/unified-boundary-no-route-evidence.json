@@ -110,6 +110,7 @@
   "bounded_objc_calls": {},
   "native_stages": {},
   "native_handler_input": null,
+  "vm_field_writers": null,
   "secondary_router_callbacks": [],
   "execution_limits": {
     "timeout_per_run_us": 40000000,

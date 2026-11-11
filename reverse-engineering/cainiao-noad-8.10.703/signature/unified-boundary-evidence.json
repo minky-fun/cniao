@@ -129,8 +129,57 @@
   "native_handler_input": {
     "first_small_value": 0,
     "second_small_value": 0,
-    "third_small_value": 0
+    "third_small_value": 0,
+    "is_outer_request": false,
+    "in_synthetic_stack": false,
+    "allocation_origin": "0x102a53414",
+    "allocation_offset": 259832,
+    "allocation_bytes": 262144
   },
+  "vm_field_writers": [
+    {
+      "field_offset": 0,
+      "last_writer": "0x102a2bb64",
+      "vm_instruction_allocation_origin": "0x102a5e330",
+      "vm_instruction_allocation_offset": 239048,
+      "vm_instruction_allocation_bytes": 299848,
+      "allocated_during_unified_load": true,
+      "source_register_allocation_origin": "0x102a5346c",
+      "source_register_allocation_offset": 256,
+      "source_register_last_writer": "0x102a2b1fc",
+      "source_register_vm_instruction_allocation_offset": 239176,
+      "source_register_write_count": 18,
+      "write_count": 1
+    },
+    {
+      "field_offset": 8,
+      "last_writer": "0x102a2bb64",
+      "vm_instruction_allocation_origin": "0x102a5e330",
+      "vm_instruction_allocation_offset": 239032,
+      "vm_instruction_allocation_bytes": 299848,
+      "allocated_during_unified_load": true,
+      "source_register_allocation_origin": "0x102a5346c",
+      "source_register_allocation_offset": 88,
+      "source_register_last_writer": "0x102a2ba1c",
+      "source_register_vm_instruction_allocation_offset": 238968,
+      "source_register_write_count": 2,
+      "write_count": 1
+    },
+    {
+      "field_offset": 16,
+      "last_writer": "0x102a2bb64",
+      "vm_instruction_allocation_origin": "0x102a5e330",
+      "vm_instruction_allocation_offset": 239016,
+      "vm_instruction_allocation_bytes": 299848,
+      "allocated_during_unified_load": true,
+      "source_register_allocation_origin": "0x102a5346c",
+      "source_register_allocation_offset": 192,
+      "source_register_last_writer": "0x102a2ba1c",
+      "source_register_vm_instruction_allocation_offset": 238952,
+      "source_register_write_count": 2,
+      "write_count": 1
+    }
+  ],
   "secondary_router_callbacks": [
     {
       "context_is_null": true,
