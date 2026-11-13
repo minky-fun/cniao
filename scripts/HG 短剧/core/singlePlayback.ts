@@ -2,7 +2,7 @@ import { fetch } from "scripting"
 import { Buffer } from "node:buffer"
 import { createCipheriv, createHash, randomBytes } from "node:crypto"
 import { HttpError } from "./http"
-import { sm3 } from "./playbackSign"
+import { sm3 } from "./sm3"
 
 const ENDPOINT = "https://api5-normal-sinfonlineb.fqnovel.com/novel/player/video_model/v1/"
 const REGISTER_ENDPOINT = "https://log.snssdk.com/service/2/device_register/"
