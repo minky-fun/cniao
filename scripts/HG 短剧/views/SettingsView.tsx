@@ -1,5 +1,7 @@
 import { Button, HStack, Image, Menu, Script, ScrollView, Spacer, Text, Toggle, VStack, useState } from "scripting"
 import { FILL_LEADING, PAGE_FRAME } from "./Common"
+import { DeviceGuideView } from "./DeviceGuideView"
+import { clearCustomPlaybackDevice, getCustomPlaybackDevice, setCustomPlaybackDevice } from "../core/customPlaybackDevice"
 import {
   getAutoCacheEnabled,
   getAutoCacheEpisodeCount,
@@ -61,6 +63,54 @@ export function SettingsView({
   const [autoCache, setAutoCache] = useState(getAutoCacheEnabled)
   const [autoCacheCount, setAutoCacheCount] = useState(getAutoCacheEpisodeCount)
   const [autoCacheError, setAutoCacheError] = useState("")
+  const [hasCustomDevice, setHasCustomDevice] = useState(() => getCustomPlaybackDevice() !== null)
+  const [showDeviceGuide, setShowDeviceGuide] = useState(false)
+
+  /** 分别输入手机 did、可选 iid 和 uid，全部完成后才保存。 */
+  const changeCustomDevice = async () => {
+    const current = getCustomPlaybackDevice()
+    const did = await Dialog.prompt({
+      title: "手机红果 did",
+      message: "请输入自己手机红果的 did。仅在默认播放地址获取失败时使用。",
+      defaultValue: current?.did ?? "",
+      keyboardType: "numberPad",
+      confirmLabel: "下一步",
+      cancelLabel: "取消",
+    })
+    if (did === null) return
+    const iid = await Dialog.prompt({
+      title: "手机红果 iid（可选）",
+      message: "安装号需从手机红果的网络请求中查看；没有可留空。",
+      defaultValue: current?.iid ?? "",
+      keyboardType: "numberPad",
+      confirmLabel: "下一步",
+      cancelLabel: "取消",
+    })
+    if (iid === null) return
+    const uid = await Dialog.prompt({
+      title: "手机红果 uid（可选）",
+      message: "查看指引最后一步的 user_id；没有可留空。",
+      defaultValue: current?.uid ?? "",
+      keyboardType: "numberPad",
+      confirmLabel: "保存",
+      cancelLabel: "取消",
+    })
+    if (uid === null) return
+    try {
+      setCustomPlaybackDevice(did, iid, uid)
+      setHasCustomDevice(true)
+    } catch (error) {
+      await Dialog.alert({ title: "未能保存手机设备号", message: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
+  /** 清除手机设备号，后续播放只使用默认身份。 */
+  const removeCustomDevice = () => {
+    clearCustomPlaybackDevice()
+    setHasCustomDevice(false)
+  }
+
+  if (showDeviceGuide) return <DeviceGuideView onClose={() => setShowDeviceGuide(false)} />
 
   /** 保存自动缓存偏好，保存失败时保持原开关状态并提示原因。 */
   const changeAutoCache = (enabled: boolean) => {
@@ -155,6 +205,23 @@ export function SettingsView({
             <Button action={onOpenCache} buttonStyle="plain" frame={FILL_LEADING}>
               <SettingsRow title="清理缓存" disclosure />
             </Button>
+          </VStack>
+
+          <VStack spacing={0} frame={FILL_LEADING} background={CARD_BACKGROUND}>
+            <Button action={() => setShowDeviceGuide(true)} buttonStyle="plain" frame={FILL_LEADING}>
+              <SettingsRow title="查看设备号指引" disclosure />
+            </Button>
+            <Button action={changeCustomDevice} buttonStyle="plain" frame={FILL_LEADING}>
+              <SettingsRow title="自己手机的设备号" value={hasCustomDevice ? "已配置" : "未配置"} disclosure />
+            </Button>
+            {hasCustomDevice ? (
+              <Button action={removeCustomDevice} buttonStyle="plain" frame={FILL_LEADING}>
+                <SettingsRow title="清除设备号" disclosure />
+              </Button>
+            ) : null}
+            <Text font={12} foregroundStyle="secondaryLabel" padding={{ horizontal: 20, bottom: 12 }} frame={FILL_LEADING}>
+              配置后先用手机 did 和可选 iid 获取播放地址，失败时仍尝试默认身份。uid 会随设置保存；当前单集接口只使用 did 和 iid。
+            </Text>
           </VStack>
 
           <VStack alignment="leading" spacing={0} frame={FILL_LEADING} background={CARD_BACKGROUND}>

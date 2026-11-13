@@ -17,6 +17,7 @@ def main():
         if not metadata[field]:
             raise ValueError('脚本元数据缺失: ' + field)
     required = {'script.json', 'index.tsx'}
+    required.update(f'assets/phone-device-step-{step}.jpg' for step in range(1, 6))
     pending = ['index.tsx']
     imports = re.compile(
         r'''\bfrom\s+["']([^"']+)["']|\bimport\s*(?:\(\s*)?["']([^"']+)["']'''

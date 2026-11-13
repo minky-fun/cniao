@@ -3,6 +3,7 @@ import { Buffer } from "node:buffer"
 import { createCipheriv, createHash, randomBytes } from "node:crypto"
 import { HttpError } from "./http"
 import { sm3 } from "./sm3"
+import { getCustomPlaybackDevice } from "./customPlaybackDevice"
 
 const ENDPOINT = "https://api5-normal-sinfonlineb.fqnovel.com/novel/player/video_model/v1/"
 const REGISTER_ENDPOINT = "https://log.snssdk.com/service/2/device_register/"
@@ -239,10 +240,10 @@ export function singleLadon(seconds: number, nonce: number): string {
   return join([seed, data]).toString("base64")
 }
 
-/** 用已注册游客身份请求单集模型；仅空正文时更新身份重试一次。 */
-export async function fetchSingleVideoModel(videoId: string): Promise<string> {
-  let device = await getIdentity()
-  for (let attempt = 0; attempt < 2; attempt++) {
+/** 用指定设备请求单集模型；默认身份仅在空正文时更新一次。 */
+async function fetchSingleVideoModelWithDevice(videoId: string, custom?: SingleIdentity): Promise<string> {
+  let device = custom ?? await getIdentity()
+  for (let attempt = 0; attempt < (custom ? 1 : 2); attempt++) {
     const body = JSON.stringify({ biz_param: { need_all_video_definition: true, video_platform: 3 },
       content_type: 1, video_id: videoId })
     const stamp = Date.now(), seconds = Math.floor(stamp / 1000)
@@ -268,7 +269,7 @@ export async function fetchSingleVideoModel(videoId: string): Promise<string> {
     if (!response.ok) throw new HttpError(`视频接口返回 HTTP ${response.status}`, response.status)
     const raw = await response.text()
     if (!raw.trim()) {
-      if (attempt === 0) { device = await getIdentity(device); continue }
+      if (!custom && attempt === 0) { device = await getIdentity(device); continue }
       throw new HttpError("视频接口返回空响应，请稍后重试", 0)
     }
     let envelope: { code?: number; data?: { video_model?: unknown; video_list?: unknown } } | null
@@ -289,4 +290,21 @@ export async function fetchSingleVideoModel(videoId: string): Promise<string> {
     throw new HttpError("该集未返回有效的视频模型", 0)
   }
   throw new HttpError("视频接口返回空响应，请稍后重试", 0)
+}
+
+/** 用户配置设备号时先尝试该身份，失败后沿用已验证的匿名播放流程。 */
+export async function fetchSingleVideoModel(videoId: string): Promise<string> {
+  try {
+    const custom = getCustomPlaybackDevice()
+    if (custom) {
+      try {
+        return await fetchSingleVideoModelWithDevice(videoId, { deviceId: custom.did, installId: custom.iid })
+      } catch {
+        // 手机设备号失败后继续尝试原有匿名播放身份。
+      }
+    }
+  } catch {
+    // 已保存的设备号格式异常时，原有播放流程仍可使用。
+  }
+  return fetchSingleVideoModelWithDevice(videoId)
 }

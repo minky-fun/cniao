@@ -8,7 +8,7 @@ const build = path.resolve(__dirname, '../work/hongguo-preview-build')
 const vector = require('./fixtures/hongguo-single-registered-vector.json')
 
 /** Load the compiled production modules with a queued Scripting network adapter. */
-function createHost(replies) {
+function createHost(replies, saved = new Map()) {
   const modules = new Map(), requests = []
   /** Resolve local modules and replace only the Scripting fetch API. */
   function load(name) {
@@ -18,6 +18,14 @@ function createHost(replies) {
     vm.runInNewContext(readFileSync(path.join(build, `${name}.js`), 'utf8'), {
       module, exports: module.exports, Buffer, Uint8Array, DataView, ArrayBuffer, BigInt,
       URLSearchParams, atob, btoa, console,
+      Storage: {
+        /** Read a script-private test setting. */
+        get: key => saved.get(key) ?? null,
+        /** Save a script-private test setting. */
+        set: (key, value) => { saved.set(key, value); return true },
+        /** Clear a script-private test setting. */
+        remove: key => { saved.delete(key) },
+      },
       /** Route imports through the test loader without changing production code. */
       require(specifier) {
         if (specifier === 'scripting') return {
@@ -36,7 +44,7 @@ function createHost(replies) {
     }, { filename: name })
     return module.exports
   }
-  return { load, requests }
+  return { load, requests, saved }
 }
 
 /** Return an anonymous registration response with integer IDs beyond Number.MAX_SAFE_INTEGER. */
@@ -89,4 +97,51 @@ test('confirmed empty model refreshes identity once and stops after a second emp
   assert.equal(requests.length, 4)
   assert.equal(new URL(requests[1].url).searchParams.get('device_id'), '7000000000000000001')
   assert.equal(new URL(requests[3].url).searchParams.get('device_id'), '7000000000000000003')
+})
+
+test('configured phone device is tried before anonymous registration', async () => {
+  const { load, requests } = createHost([
+    modelReply(),
+  ])
+  load('core/customPlaybackDevice').setCustomPlaybackDevice(' 987654 ', ' 123456 ', ' 456789 ')
+  await load('core/singlePlayback').fetchSingleVideoModel('7703473857562151961')
+  assert.equal(requests.length, 1)
+  const customQuery = new URL(requests[0].url).searchParams
+  assert.equal(customQuery.get('device_id'), '987654')
+  assert.equal(customQuery.get('iid'), '123456')
+  assert.equal(customQuery.has('user_id'), false)
+})
+
+test('failed phone device returns to the verified anonymous registration flow', async () => {
+  const { load, requests } = createHost([
+    { ok: true, status: 200, text: async () => '' },
+    registrationReply('7000000000000000001'),
+    modelReply(),
+  ])
+  load('core/customPlaybackDevice').setCustomPlaybackDevice('987654', '123456', '')
+  await load('core/singlePlayback').fetchSingleVideoModel('7703473857562151961')
+  assert.equal(requests.length, 3)
+  assert.equal(new URL(requests[0].url).searchParams.get('device_id'), '987654')
+  assert.equal(new URL(requests[2].url).searchParams.get('device_id'), '7000000000000000001')
+})
+
+test('phone device supports optional iid and uid and preserves default failure', async () => {
+  const { load, requests } = createHost([
+    { ok: false, status: 403, text: async () => '' },
+    registrationReply('7000000000000000001'),
+    { ok: true, status: 200, text: async () => '' },
+    registrationReply('7000000000000000003'),
+    { ok: true, status: 200, text: async () => '' },
+  ])
+  const custom = load('core/customPlaybackDevice')
+  assert.throws(() => custom.setCustomPlaybackDevice('', '', ''), /did 格式无效/)
+  assert.throws(() => custom.setCustomPlaybackDevice('123', 'bad', ''), /iid 格式无效/)
+  assert.throws(() => custom.setCustomPlaybackDevice('123', '', 'bad'), /uid 格式无效/)
+  custom.setCustomPlaybackDevice('987654', '', '456789')
+  await assert.rejects(load('core/singlePlayback').fetchSingleVideoModel('7703473857562151961'), /空响应/)
+  assert.equal(requests.length, 5)
+  assert.equal(new URL(requests[0].url).searchParams.get('device_id'), '987654')
+  assert.equal(new URL(requests[0].url).searchParams.get('iid'), '')
+  custom.clearCustomPlaybackDevice()
+  assert.equal(custom.getCustomPlaybackDevice(), null)
 })
