@@ -71,13 +71,13 @@ export function SettingsView({
     const current = getCustomPlaybackDevice()
     const did = await Dialog.prompt({
       title: "手机红果 did",
-      message: "请输入自己手机红果的 did。仅在默认播放地址获取失败时使用。",
+      message: "请输入自己手机红果的 did。配置后将先用它获取播放地址。",
       defaultValue: current?.did ?? "",
       keyboardType: "numberPad",
       confirmLabel: "下一步",
       cancelLabel: "取消",
     })
-    if (did === null) return
+    if (did == null) return
     const iid = await Dialog.prompt({
       title: "手机红果 iid（可选）",
       message: "安装号需从手机红果的网络请求中查看；没有可留空。",
@@ -86,7 +86,7 @@ export function SettingsView({
       confirmLabel: "下一步",
       cancelLabel: "取消",
     })
-    if (iid === null) return
+    if (iid == null) return
     const uid = await Dialog.prompt({
       title: "手机红果 uid（可选）",
       message: "查看指引最后一步的 user_id；没有可留空。",
@@ -95,7 +95,7 @@ export function SettingsView({
       confirmLabel: "保存",
       cancelLabel: "取消",
     })
-    if (uid === null) return
+    if (uid == null) return
     try {
       setCustomPlaybackDevice(did, iid, uid)
       setHasCustomDevice(true)
