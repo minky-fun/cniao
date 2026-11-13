@@ -112,6 +112,16 @@ test('configured phone device is tried before anonymous registration', async () 
   assert.equal(customQuery.has('user_id'), false)
 })
 
+test('iid verification uses only the candidate identity and treats an empty model as failure', async () => {
+  const { load, requests } = createHost([modelReply(), { ok: true, status: 200, text: async () => '' }])
+  const playback = load('core/singlePlayback')
+  assert.equal(await playback.verifyCustomPlaybackIID('7703473857562151961', '100', '4196'), true)
+  assert.equal(await playback.verifyCustomPlaybackIID('7703473857562151961', '100', '1'), false)
+  assert.equal(requests.length, 2)
+  assert.equal(new URL(requests[0].url).searchParams.get('iid'), '4196')
+  assert.equal(new URL(requests[1].url).searchParams.get('iid'), '1')
+})
+
 test('failed phone device returns to the verified anonymous registration flow', async () => {
   const { load, requests } = createHost([
     { ok: true, status: 200, text: async () => '' },

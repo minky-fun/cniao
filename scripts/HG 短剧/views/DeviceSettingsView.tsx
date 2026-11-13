@@ -1,6 +1,7 @@
 import { Button, HStack, Image, ScrollView, Spacer, Text, VStack, useState } from "scripting"
 import { BRAND_COLOR, FILL_LEADING, PAGE_FRAME } from "./Common"
 import { clearCustomPlaybackDevice, getCustomPlaybackDevice, setCustomPlaybackDevice } from "../core/customPlaybackDevice"
+import { findCustomPlaybackIID } from "../core/customPlaybackIID"
 
 const SURFACE = { light: "#F6F6F6", dark: "#131414" } as const
 const CARD = {
@@ -12,15 +13,17 @@ const CARD = {
 export function DeviceSettingsView({ onOpenGuide }: { onOpenGuide: () => void }) {
   const [device, setDevice] = useState(() => getCustomPlaybackDevice() ?? { did: "", iid: "", uid: "" })
   const [deviceError, setDeviceError] = useState("")
+  const [checkingIID, setCheckingIID] = useState(false)
 
   /** 只编辑用户点击的设备字段；取消弹窗时保持当前值，不继续弹出其他输入框。 */
   const editDevice = async (field: "did" | "iid" | "uid") => {
+    if (checkingIID) return
     const title = field === "did" ? "设备号 did" : field === "iid" ? "安装号 iid" : "用户号 uid"
     const message = field === "did"
       ? "填写指引最后一步显示的 device_id，必填。"
       : field === "uid"
         ? "填写指引最后一步显示的 user_id，可留空。"
-        : "指引中没有显示 iid；只有已取得安装号时才填写，否则留空。"
+        : "通常在设置 did 后自动验证并填入；未能自动识别时可手动填写。"
     try {
       const input = await Dialog.prompt({
         title,
@@ -34,9 +37,26 @@ export function DeviceSettingsView({ onOpenGuide }: { onOpenGuide: () => void })
       })
       if (input == null) return
       const next = { ...device, [field]: input.trim() }
+      if (field === "did" && next.did !== device.did) next.iid = ""
       setCustomPlaybackDevice(next.did, next.iid, next.uid)
       setDevice(next)
       setDeviceError("")
+      if (field === "did" && !next.iid) {
+        setCheckingIID(true)
+        try {
+          const iid = await findCustomPlaybackIID(next.did)
+          if (iid) {
+            setCustomPlaybackDevice(next.did, iid, next.uid)
+            setDevice({ ...next, iid })
+          } else {
+            setDeviceError("已保存 did，但未能自动验证 iid；需要时可点安装号手动填写。")
+          }
+        } catch {
+          setDeviceError("已保存 did，自动验证 iid 暂时失败；需要时可点安装号手动填写。")
+        } finally {
+          setCheckingIID(false)
+        }
+      }
     } catch (error) {
       setDeviceError(error instanceof Error ? error.message : String(error))
     }
@@ -62,14 +82,16 @@ export function DeviceSettingsView({ onOpenGuide }: { onOpenGuide: () => void })
             </HStack>
             <VStack spacing={0} frame={FILL_LEADING}>
               {(["did", "iid", "uid"] as const).map(field => (
-                <Button key={field} action={() => editDevice(field)} disabled={field !== "did" && !device.did}
+                <Button key={field} action={() => editDevice(field)} disabled={checkingIID || (field !== "did" && !device.did)}
                   buttonStyle="plain" frame={FILL_LEADING}>
                   <HStack spacing={8} padding={{ horizontal: 20 }} frame={{ maxWidth: "infinity", minHeight: 52 }} contentShape="rect">
                     <Text font={14} foregroundStyle="label">
                       {field === "did" ? "设备号 did（必填）" : field === "iid" ? "安装号 iid（选填）" : "用户号 uid（选填）"}
                     </Text>
                     <Spacer />
-                    <Text font={14} foregroundStyle="secondaryLabel" lineLimit={1}>{device[field] || "未填写"}</Text>
+                    <Text font={14} foregroundStyle="secondaryLabel" lineLimit={1}>
+                      {field === "iid" && checkingIID ? "正在验证…" : device[field] || "未填写"}
+                    </Text>
                     <Image systemName="chevron.right" font={12} foregroundStyle="tertiaryLabel" />
                   </HStack>
                 </Button>
@@ -85,7 +107,7 @@ export function DeviceSettingsView({ onOpenGuide }: { onOpenGuide: () => void })
               </Text>
             ) : null}
             <Text font={12} foregroundStyle="secondaryLabel" padding={{ horizontal: 20, bottom: 12 }} frame={FILL_LEADING}>
-              请先设置 did，再按需填写 iid 和 uid。每次点“确定”立即保存。播放时先用 did 和可选 iid 获取地址，失败时仍尝试默认身份；当前单集接口不使用 uid。
+              设置 did 后会尝试验证并自动填入 iid；也可手动填写 iid 和 uid。每次点“确定”立即保存。播放时先用 did 和 iid 获取地址，失败时仍尝试默认身份；当前单集接口不使用 uid。
             </Text>
           </VStack>
         </VStack>

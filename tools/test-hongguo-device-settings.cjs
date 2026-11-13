@@ -5,10 +5,11 @@ const vm = require('node:vm')
 const { test } = require('node:test')
 
 const source = readFileSync(path.resolve(__dirname, '../work/hongguo-preview-build/views/DeviceSettingsView.js'), 'utf8')
+const iidSource = readFileSync(path.resolve(__dirname, '../work/hongguo-preview-build/core/customPlaybackIID.js'), 'utf8')
 
 /** Render the compiled device page while recording prompts, saved values, and hook state. */
 function createSettings() {
-  const state = [], saves = [], prompts = [], answers = []
+  const state = [], saves = [], prompts = [], answers = [], iidResults = []
   let hook = 0
   let stored = null
   let guideOpens = 0
@@ -35,6 +36,9 @@ function createSettings() {
     require(specifier) {
       if (specifier === 'scripting') return scripting
       if (specifier === './Common') return { BRAND_COLOR: '#EE5C62', FILL_LEADING: {}, PAGE_FRAME: {} }
+      if (specifier === '../core/customPlaybackIID') return {
+        findCustomPlaybackIID: async () => iidResults.shift() ?? null,
+      }
       if (specifier === '../core/customPlaybackDevice') return {
         getCustomPlaybackDevice: () => stored,
         setCustomPlaybackDevice: (...values) => { saves.push(values); stored = { did: values[0], iid: values[1], uid: values[2] } },
@@ -48,7 +52,7 @@ function createSettings() {
     hook = 0
     return module.exports.DeviceSettingsView({ onOpenGuide: () => { guideOpens++ } })
   }
-  return { render, saves, prompts, answers, guideOpens: () => guideOpens }
+  return { render, saves, prompts, answers, iidResults, guideOpens: () => guideOpens }
 }
 
 /** Find matching virtual elements in the rendered page. */
@@ -93,8 +97,42 @@ test('each confirmed dialog saves immediately and Clear resets rows', async () =
     await fieldButton(render(), field).props.action()
   }
   assert.deepEqual(prompts.map(prompt => prompt.title), ['设备号 did', '安装号 iid', '用户号 uid'])
-  assert.match(prompts[1].message, /留空/)
+  assert.match(prompts[1].message, /自动验证/)
   assert.deepEqual(saves, [['123', '', ''], ['123', '456', ''], ['123', '456', '789']])
   findAll(render(), node => node.type === 'Button' && node.props.title === '清除设备号')[0].props.action()
   assert.equal(fieldButton(render(), 'did').children[0].children[2].children[0], '未填写')
+})
+
+test('confirmed did automatically verifies and saves iid without another prompt', async () => {
+  const { render, saves, answers, prompts, iidResults } = createSettings()
+  iidResults.push('4196')
+  answers.push('100')
+  await fieldButton(render(), 'did').props.action()
+  assert.deepEqual(saves, [['100', '', ''], ['100', '4196', '']])
+  assert.equal(prompts.length, 1)
+  assert.equal(fieldButton(render(), 'iid').children[0].children[2].children[0], '4196')
+})
+
+test('iid candidates use exact integer offsets and accept only a verified result', async () => {
+  const calls = []
+  const module = { exports: {} }
+  vm.runInNewContext(iidSource, {
+    module, exports: module.exports, BigInt,
+    /** Supply a known episode without a live network request. */
+    require(specifier) {
+      if (specifier === './api') return {
+        fetchHome: async () => ({ homeSections: [{ video_list: [{ series_id: 'series' }] }] }),
+        fetchDetail: async () => ({ detail: { vid_list: ['7703473857562151961'] } }),
+      }
+      if (specifier === './singlePlayback') return {
+        verifyCustomPlaybackIID: async (...args) => { calls.push(args); return args[2] === '4097' },
+      }
+      throw new Error(specifier)
+    },
+  })
+  assert.equal(await module.exports.findCustomPlaybackIID('8193'), '4097')
+  assert.deepEqual(calls.map(args => args[2]), ['12289', '4097'])
+  assert.equal(calls[0][0], '7703473857562151961')
+  assert.equal(await module.exports.findCustomPlaybackIID('bad'), null)
+  assert.equal(calls.length, 2)
 })

@@ -292,6 +292,16 @@ async function fetchSingleVideoModelWithDevice(videoId: string, custom?: SingleI
   throw new HttpError("视频接口返回空响应，请稍后重试", 0)
 }
 
+/** 用指定的手机 did 和候选 iid 验证单集接口是否返回有效视频模型。 */
+export async function verifyCustomPlaybackIID(videoId: string, did: string, iid: string): Promise<boolean> {
+  try {
+    await fetchSingleVideoModelWithDevice(videoId, { deviceId: did, installId: iid })
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** 用户配置设备号时先尝试该身份，失败后沿用已验证的匿名播放流程。 */
 export async function fetchSingleVideoModel(videoId: string): Promise<string> {
   try {
