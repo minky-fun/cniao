@@ -1,0 +1,46 @@
+{
+  "intentInputTypes": [],
+  "description": "短剧浏览与播放工具，支持推荐、榜单、分类筛选、搜索、选集连播、播放历史及自定义容量缓存。",
+  "localizedDescriptions": {
+    "en": "Browse and watch short dramas with recommendations, rankings, categories, search, continuous playback, viewing history, and an adjustable cache size limit.",
+    "ja": "短編ドラマの閲覧と再生。おすすめ、ランキング、カテゴリ、検索、連続再生、視聴履歴、キャッシュ容量の設定に対応。",
+    "de": "Kurzserien entdecken und ansehen: Empfehlungen, Ranglisten, Kategorien, Suche, fortlaufende Wiedergabe, Verlauf und einstellbare Cache-Größe.",
+    "zh": "短剧浏览与播放工具，支持推荐、榜单、分类筛选、搜索、选集连播、播放历史及自定义容量缓存。",
+    "ru": "Просмотр коротких сериалов: рекомендации, рейтинги, категории, поиск, непрерывное воспроизведение, история и настраиваемый лимит кеша.",
+    "es": "Explora y reproduce series cortas con recomendaciones, clasificaciones, categorías, búsqueda, reproducción continua, historial y límite de caché ajustable.",
+    "it": "Scopri e guarda serie brevi con consigli, classifiche, categorie, ricerca, riproduzione continua, cronologia e limite della cache personalizzabile.",
+    "fr": "Un lecteur de séries courtes avec recommandations, classements, catégories, recherche, lecture continue, historique et limite de cache personnalisable.",
+    "pt": "Explore e assista séries curtas com recomendações, rankings, categorias, busca, reprodução contínua, histórico e limite de cache ajustável."
+  },
+  "color": "rgba(238, 92, 98,1)",
+  "version": "1.0.5",
+  "runInApp": false,
+  "name": "HG 短剧",
+  "icon": "play.rectangle.fill",
+  "iconImage": null,
+  "entry": "index.tsx",
+  "author": {
+    "name": "Minky",
+    "homepage": "https://github.com/minky-fun",
+    "email": null
+  },
+  "contributors": [],
+  "remoteResource": {
+    "autoUpdateInterval": 3600,
+    "url": "https://raw.githubusercontent.com/minky-fun/loon-scripts/main/scripts/Hongguo.scripting",
+    "hash": "2ae961d8620b4d118b54e38494ebaa7b"
+  },
+  "permissions": null,
+  "localizedNames": {
+    "en": "HG 短剧",
+    "zh": "HG 短剧",
+    "pt": "HG 短剧",
+    "fr": "HG 短剧",
+    "es": "HG 短剧",
+    "ja": "HG 短剧",
+    "de": "HG 短剧",
+    "it": "HG 短剧",
+    "ru": "HG 短剧"
+  },
+  "remoteDefinitionId": null
+}
