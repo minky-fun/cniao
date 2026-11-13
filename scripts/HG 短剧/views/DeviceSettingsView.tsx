@@ -131,9 +131,6 @@ export function DeviceSettingsView({ onOpenGuide }: { onOpenGuide: () => void })
               导入后在 Loon 启用插件、HTTPS 解密并信任证书，再打开手机红果 App。抓到 iid 时，点 Loon 通知复制，回到上方“安装号 iid”填入。插件只在 Loon 本机保存号码，不会自动写入这里。
             </Text>
           </VStack>
-          <Text font={12} foregroundStyle="secondaryLabel" padding={{ horizontal: 4 }} frame={FILL_LEADING}>
-            使用 Quantumult X 或其他抓包工具时，也可以在红果 App 的请求地址中查找 iid=，复制等号后的数字，点上方“安装号 iid”填入。目前仅 Loon 提供一键导入。
-          </Text>
         </VStack>
       </ScrollView>
     </VStack>
