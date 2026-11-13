@@ -129,18 +129,21 @@ function TabPage({
   render,
   onClose,
   push,
+  floatingClose = false,
 }: {
   title: string
   render: (push: (raw: string) => void) => JSX.Element
   onClose: () => void
   push: (raw: string) => void
+  floatingClose?: boolean
 }) {
   return (
     <ZStack
+      alignment="topTrailing"
       navigationTitle={title}
       navigationBarTitleDisplayMode="inline"
       toolbar={{
-        cancellationAction: <Button title="关闭" action={onClose} />,
+        cancellationAction: floatingClose ? undefined : <Button title="关闭" action={onClose} />,
         topBarTrailing: [
           <Button
             title=""
@@ -152,6 +155,16 @@ function TabPage({
       }}
     >
       {render(push)}
+      {floatingClose ? (
+        <Button
+          title="关闭"
+          systemImage="xmark"
+          action={onClose}
+          buttonStyle="glass"
+          buttonBorderShape="capsule"
+          padding={{ top: 12, trailing: 16 }}
+        />
+      ) : null}
     </ZStack>
   )
 }
@@ -223,6 +236,7 @@ export function App() {
             title="HG 短剧"
             push={push}
             onClose={close}
+            floatingClose
             render={push => <HomeView onSelectSeries={seriesId => push(routeDetail(seriesId))} />}
           />
         </Tab>
