@@ -16,6 +16,8 @@ import { CacheView } from "./CacheView"
 import { CacheManagerView } from "./CacheManagerView"
 import { CategoryView } from "./CategoryView"
 import { DetailView } from "./DetailView"
+import { DeviceGuideView } from "./DeviceGuideView"
+import { DeviceSettingsView } from "./DeviceSettingsView"
 import { HistoryView } from "./HistoryView"
 import { HomeView } from "./HomeView"
 import { PlayerView } from "./PlayerView"
@@ -40,6 +42,8 @@ const CACHE_ROUTE = "cache"
 const CACHE_MANAGER_ROUTE = "cache-manager"
 const HISTORY_ROUTE = "history"
 const SEARCH_ROUTE = "search"
+const DEVICE_ROUTE = "device"
+const DEVICE_GUIDE_ROUTE = "device-guide"
 const THEME_STORAGE_KEY = "hongguo-theme"
 
 type Route =
@@ -49,6 +53,8 @@ type Route =
   | { kind: "cache-manager" }
   | { kind: "history" }
   | { kind: "search" }
+  | { kind: "device" }
+  | { kind: "device-guide" }
 
 /** 将导航路径解析为现有页面参数。 */
 export function decodeRoute(raw: string): Route | null {
@@ -58,6 +64,8 @@ export function decodeRoute(raw: string): Route | null {
   if (raw === CACHE_MANAGER_ROUTE) return { kind: "cache-manager" }
   if (raw === HISTORY_ROUTE) return { kind: "history" }
   if (raw === SEARCH_ROUTE) return { kind: "search" }
+  if (raw === DEVICE_ROUTE) return { kind: "device" }
+  if (raw === DEVICE_GUIDE_ROUTE) return { kind: "device-guide" }
 
   const [kind, seriesId, vid] = raw.split(":")
   if (!seriesId) return null
@@ -69,12 +77,14 @@ export function decodeRoute(raw: string): Route | null {
 }
 
 /** 按路径构建搜索、详情、播放和数据管理页面。 */
-function buildRoute(route: Route | null, push: (raw: string) => void, onClose: () => void) {
+function buildRoute(route: Route | null, push: (raw: string) => void, pop: () => void, onClose: () => void) {
   if (!route) return <VStack />
 
   if (route.kind === "search") {
     return <SearchView onSelectSeries={seriesId => push(routeDetail(seriesId))} />
   }
+  if (route.kind === "device") return <DeviceSettingsView onOpenGuide={() => push(DEVICE_GUIDE_ROUTE)} />
+  if (route.kind === "device-guide") return <DeviceGuideView onClose={pop} />
   if (route.kind === "cache") return <CacheView onOpenManager={() => push(CACHE_MANAGER_ROUTE)} />
   if (route.kind === "cache-manager") return <CacheManagerView />
   if (route.kind === "history") {
@@ -158,6 +168,9 @@ export function App() {
   /** 在标签页之外追加页面，保留根部标签的选择和内容状态。 */
   const push = (raw: string) => path.setValue([...path.value, raw])
 
+  /** 从导航栈返回一层，保留设备号配置页的输入状态。 */
+  const pop = () => path.setValue(path.value.slice(0, -1))
+
   /** 保存主题后更新界面；保存失败时保留当前选择并提示原因。 */
   const changeTheme = (value: ThemeMode) => {
     try {
@@ -205,7 +218,7 @@ export function App() {
         tabViewSearchActivation="searchTabSelection"
         navigationBarVisibility="hidden"
         navigationDestination={
-          <NavigationDestination>{raw => buildRoute(decodeRoute(raw), push, close)}</NavigationDestination>
+          <NavigationDestination>{raw => buildRoute(decodeRoute(raw), push, pop, close)}</NavigationDestination>
         }
       >
         <Tab title="首页" systemImage="house.fill" value={0}>
@@ -249,6 +262,7 @@ export function App() {
                 onThemeChange={changeTheme}
                 onOpenCache={() => push(CACHE_ROUTE)}
                 onOpenHistory={() => push(HISTORY_ROUTE)}
+                onOpenDevice={() => push(DEVICE_ROUTE)}
                 onExit={exit}
               />
             )}
