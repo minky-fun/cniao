@@ -71,7 +71,11 @@ export function DeviceSettingsView({ onOpenGuide }: { onOpenGuide: () => void })
 
   return (
     <VStack spacing={0} frame={PAGE_FRAME} background={SURFACE} foregroundStyle="label"
-      navigationTitle="自己手机的设备号" navigationBarTitleDisplayMode="inline">
+      navigationTitle="自己手机的设备号" navigationBarTitleDisplayMode="inline"
+      toolbar={device.did ? {
+        topBarTrailing: <Button title="清除" systemImage="trash" action={removeCustomDevice}
+          disabled={checkingIID} buttonStyle="glass" buttonBorderShape="capsule" tint="systemRed" />,
+      } : undefined}>
       <ScrollView scrollIndicator="hidden" frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
         <VStack spacing={12} padding={{ horizontal: 16, top: 16, bottom: 28 }} frame={FILL_LEADING}>
           <VStack spacing={0} frame={FILL_LEADING} background={CARD}>
@@ -90,24 +94,21 @@ export function DeviceSettingsView({ onOpenGuide }: { onOpenGuide: () => void })
                     </Text>
                     <Spacer />
                     <Text font={14} foregroundStyle="secondaryLabel" lineLimit={1}>
-                      {field === "iid" && checkingIID ? "正在验证…" : device[field] || "未填写"}
+                      {field === "iid" && checkingIID ? "正在验证…"
+                        : device[field] ? `尾号 ${device[field].slice(-6)}` : "未填写"}
                     </Text>
                     <Image systemName="chevron.right" font={12} foregroundStyle="tertiaryLabel" />
                   </HStack>
                 </Button>
               ))}
             </VStack>
-            {device.did ? (
-              <Button title="清除设备号" action={removeCustomDevice} buttonStyle="plain"
-                foregroundStyle="systemRed" padding={{ horizontal: 20, bottom: 12 }} frame={FILL_LEADING} />
-            ) : null}
             {deviceError ? (
               <Text font={12} foregroundStyle="systemRed" padding={{ horizontal: 20, bottom: 10 }} frame={FILL_LEADING}>
                 {deviceError}
               </Text>
             ) : null}
             <Text font={12} foregroundStyle="secondaryLabel" padding={{ horizontal: 20, bottom: 12 }} frame={FILL_LEADING}>
-              设置 did 后会尝试验证并自动填入 iid；也可手动填写 iid 和 uid。每次点“确定”立即保存。播放时先用 did 和 iid 获取地址，失败时仍尝试默认身份；当前单集接口不使用 uid。
+              列表只显示尾号，点对应项可查看完整号码。设置 did 后会尝试验证并自动填入 iid；也可手动填写 iid 和 uid。每次点“确定”立即保存。播放时先用 did 和 iid 获取地址，失败时仍尝试默认身份；当前单集接口不使用 uid。
             </Text>
           </VStack>
         </VStack>

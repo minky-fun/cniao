@@ -99,7 +99,10 @@ test('each confirmed dialog saves immediately and Clear resets rows', async () =
   assert.deepEqual(prompts.map(prompt => prompt.title), ['设备号 did', '安装号 iid', '用户号 uid'])
   assert.match(prompts[1].message, /自动验证/)
   assert.deepEqual(saves, [['123', '', ''], ['123', '456', ''], ['123', '456', '789']])
-  findAll(render(), node => node.type === 'Button' && node.props.title === '清除设备号')[0].props.action()
+  const clear = render().props.toolbar.topBarTrailing
+  assert.equal(clear.props.buttonStyle, 'glass')
+  assert.equal(clear.props.systemImage, 'trash')
+  clear.props.action()
   assert.equal(fieldButton(render(), 'did').children[0].children[2].children[0], '未填写')
 })
 
@@ -110,7 +113,21 @@ test('confirmed did automatically verifies and saves iid without another prompt'
   await fieldButton(render(), 'did').props.action()
   assert.deepEqual(saves, [['100', '', ''], ['100', '4196', '']])
   assert.equal(prompts.length, 1)
-  assert.equal(fieldButton(render(), 'iid').children[0].children[2].children[0], '4196')
+  assert.equal(fieldButton(render(), 'iid').children[0].children[2].children[0], '尾号 4196')
+})
+
+test('long did and iid show different suffixes while dialogs retain full values', async () => {
+  const { render, answers, iidResults, prompts } = createSettings()
+  const did = '1000000000000000001'
+  const iid = '1000000000000004097'
+  iidResults.push(iid)
+  answers.push(did)
+  await fieldButton(render(), 'did').props.action()
+  assert.equal(fieldButton(render(), 'did').children[0].children[2].children[0], '尾号 000001')
+  assert.equal(fieldButton(render(), 'iid').children[0].children[2].children[0], '尾号 004097')
+  answers.push(null)
+  await fieldButton(render(), 'iid').props.action()
+  assert.equal(prompts[1].defaultValue, iid)
 })
 
 test('iid candidates use exact integer offsets and accept only a verified result', async () => {
