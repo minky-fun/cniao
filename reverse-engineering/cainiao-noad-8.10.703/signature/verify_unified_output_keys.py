@@ -107,6 +107,20 @@ EXTEND_METHODS = {
     "urlEncodeString:": 0x102B5A83C,
 }
 
+MTOP_EXTEND_STRINGS = (
+    (0x105631598, "pageId"),
+    (0x10572A5B8, "x-page-url"),
+    (0x1055D88F8, ""),
+)
+
+MTOP_EXTEND_INSTRUCTIONS = (
+    (0x10281F768, 0x9A800268),  # Missing x-page-url selects the empty CFString.
+    (0x10281F780, 0xD101A3A2),  # One value pointer.
+    (0x10281F784, 0xD101C3A3),  # One key pointer.
+    (0x10281F788, 0x52800024),  # Dictionary count is one.
+    (0x10281F818, 0xAA1903E4),  # The dictionary is factorSign argument x4.
+)
+
 
 def image_reader(data: bytes):
     """Return a bounded VM-address reader for the fixed thin Mach-O executable."""
@@ -199,6 +213,16 @@ def verify(ipa_path: str):
         raise ValueError("extension method table mismatch")
     for name, implementation in found.items():
         print(f"extension method {name} {implementation:#x}")
+
+    for cfstring, expected in MTOP_EXTEND_STRINGS:
+        pointer, length = struct.unpack("<QQ", read(cfstring + 16, 16))
+        if length != len(expected) or read(pointer, length) != expected.encode():
+            raise ValueError(f"MTOP extension string mismatch for {expected}")
+        print(f"MTOP extension string {expected!r}")
+    for instruction, opcode in MTOP_EXTEND_INSTRUCTIONS:
+        if struct.unpack("<I", read(instruction, 4))[0] != opcode:
+            raise ValueError(f"MTOP extension instruction mismatch at {instruction:#x}")
+    print("MTOP extension dictionary has one pageId item")
 
     for name, cfstring, key_instruction, key_opcode, value_instruction, value_opcode, slot in OUTPUT_SLOTS:
         runtime_string, length = struct.unpack("<QQ", read(cfstring + 16, 16))

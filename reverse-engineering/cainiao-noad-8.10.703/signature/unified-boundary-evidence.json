@@ -60,7 +60,8 @@
     "env_modeled": false,
     "api_offset": "0x40",
     "assembled_extend_offset": "0x58",
-    "assembled_extend_modeled": false,
+    "assembled_extend_modeled": true,
+    "assembled_extend_fixture": "pageId= from absent x-page-url",
     "auth_code_offset": "0x70",
     "optional_fields": "zero pointer slots; no device values guessed",
     "objc_wrapper_conformance_verified": false
