@@ -108,7 +108,7 @@ export function DeviceSettingsView({ onOpenGuide }: { onOpenGuide: () => void })
               </Text>
             ) : null}
             <Text font={12} foregroundStyle="secondaryLabel" padding={{ horizontal: 20, bottom: 12 }} frame={FILL_LEADING}>
-              列表只显示尾号，点对应项可查看完整号码。设置 did 后会尝试验证并自动填入 iid；也可手动填写 iid 和 uid。每次点“确定”立即保存。播放时先用 did 和 iid 获取地址，失败时仍尝试默认身份；当前单集接口不使用 uid。
+              列表只显示尾号，点对应项可查看完整号码。设置 did 后会尝试验证并自动填入 iid；也可手动填写 iid 和 uid。每次点“确定”立即保存。播放时先用 did 和 iid 获取地址，失败时仍尝试默认身份；当前播放接口不使用 uid。
             </Text>
           </VStack>
         </VStack>

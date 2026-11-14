@@ -88,7 +88,7 @@ async function registerIdentity(): Promise<SingleIdentity> {
 }
 
 /** 合并并发注册请求，并仅在确认空响应后更新本次运行的游客身份。 */
-async function getIdentity(failed?: SingleIdentity): Promise<SingleIdentity> {
+export async function getIdentity(failed?: SingleIdentity): Promise<SingleIdentity> {
   if (pendingIdentity) return pendingIdentity
   if (identity && (!failed || failed !== identity)) return identity
   pendingIdentity = registerIdentity().then(value => { identity = value; return value })

@@ -6,6 +6,7 @@ import {
 import { base64Decode, popCount, utf8String } from "./bytes"
 import { HttpError } from "./http"
 import { fetchSingleVideoModel } from "./singlePlayback"
+import { fetchMultiVideoModel } from "./multiPlayback"
 
 interface VideoDefinition {
 
@@ -150,7 +151,12 @@ function toEncryptedStream(
 /** 从 video_tab 模型中筛除 bytevc2，并优先选择最高分辨率。 */
 export async function fetchEncryptedStreams(videoId: string): Promise<EncryptedStream[]> {
   if (!/^[0-9]{8,24}$/.test(videoId)) throw new HttpError("视频 ID 不合法", 0)
-  const embedded = await fetchSingleVideoModel(videoId)
+  let embedded: string
+  try {
+    embedded = await fetchMultiVideoModel(videoId)
+  } catch {
+    embedded = await fetchSingleVideoModel(videoId)
+  }
 
   let payload: VideoModelPayload
   try {

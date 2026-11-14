@@ -18,6 +18,7 @@ def main():
             raise ValueError('脚本元数据缺失: ' + field)
     required = {'script.json', 'index.tsx'}
     required.update(f'assets/phone-device-step-{step}.jpg' for step in range(1, 6))
+    required.add('assets/metasec-image.bin.gz')
     pending = ['index.tsx']
     imports = re.compile(
         r'''\bfrom\s+["']([^"']+)["']|\bimport\s*(?:\(\s*)?["']([^"']+)["']'''
@@ -31,7 +32,7 @@ def main():
             if not dependency.startswith(('./', '../')):
                 raise ValueError('未支持的外部依赖: ' + dependency)
             base = source / Path(name).parent / dependency
-            candidates = [Path(str(base) + suffix).resolve() for suffix in ('.ts', '.tsx')]
+            candidates = [Path(str(base) + suffix).resolve() for suffix in ('.ts', '.tsx', '.js')]
             matches = [path for path in candidates if path.is_file()]
             if len(matches) != 1 or not matches[0].is_relative_to(source):
                 raise ValueError(f'{name} 的依赖缺失、不唯一或越界: {dependency}')
