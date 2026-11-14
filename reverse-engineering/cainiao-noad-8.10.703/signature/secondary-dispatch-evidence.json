@@ -1,7 +1,23 @@
 {
   "binary_sha256": "d305a955a56094e30bc693249e455fdae9fd8ba04cc2ec66e573ca02bb0e5b61",
-  "scope": "isolated real core callback dispatch with public zero payload; not Unified initialization",
+  "scope": "isolated native initialization prefix and real core callback dispatch with public zero payload; not Unified initialization",
   "core_table_installed_by_native_code": true,
+  "native_initialization_prefix": {
+    "entry": "0x102a88d88",
+    "inputs": "two synthetic zero values",
+    "reached_sites": [
+      "0x102a88e08",
+      "0x102a88e64",
+      "0x102a88e94"
+    ],
+    "stop_before": "_pthread_cond_init at 0x102a71f44",
+    "condition_offset_in_allocated_object": "0x40",
+    "condition_attribute_is_null": true,
+    "internal_allocations_present": true,
+    "requested_worker_count": 3,
+    "pthread_create_callsite_after_stop": "0x102a71f94",
+    "sync_object_written": false
+  },
   "registration": {
     "ids": [
       1,
@@ -10,7 +26,8 @@
       0
     ],
     "handler": "0x102a88f9c",
-    "status": 0
+    "real_table_lookup_status": 0,
+    "manually_registered": false
   },
   "missing_registration": {
     "callback_return": 0,

@@ -47,3 +47,11 @@
 0x102aa9898 blr x8
 0x102a88f9c stp x29, x30, [sp, #-0x10]! ; registered (1,8,2,0) handler
 0x102a88fac ldr x0, [x9, #0x6b8]    ; missing sync object in isolated probe
+0x102a88e08 blr x8                   ; native register (1,8,1,0)
+0x102a88e64 blr x8                   ; native register (1,8,2,0)
+0x102a88e94 bl #0x102a71ee0         ; constructs sync object before global write
+0x102a88e98 str x0, [x21, #0x6b8]   ; global sync object write after constructor returns
+0x102a71ef8 mov w0, #0x90           ; sync object allocation size
+0x102a71f3c add x0, x19, #0x40     ; condition variable embedded in object
+0x102a71f44 bl #0x104431bec        ; first pthread_cond_init boundary
+0x102a71f94 bl #0x104431c40        ; later pthread_create call
