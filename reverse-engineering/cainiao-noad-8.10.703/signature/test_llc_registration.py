@@ -4,7 +4,7 @@ import ctypes
 import struct
 import unittest
 
-from unicorn.arm64_const import UC_ARM64_REG_PC, UC_ARM64_REG_X30
+from unicorn.arm64_const import UC_ARM64_REG_PC, UC_ARM64_REG_SP, UC_ARM64_REG_X30
 from probe_native import ARGUMENT_REGISTERS
 from probe_llc_registration import BRIDGE_SITES, HANDLER_PATH_OBJECT, IMPL1_SELECTOR, LLCInitProbe
 from probe_vm import MissingCommand
@@ -31,6 +31,8 @@ class BridgeMemory(LLCInitProbe, StateMemory):
         self.observed_commands = []
         self.llc_handler_entered = False
         self.llc_handler_returned = False
+        self.null_stat_calls = 0
+        self.null_mkdir_calls = 0
         self.omitted_monitor_calls = 0
         # 父类拦截链所需的最小状态；全部为空/关闭，不执行宿主函数。
         self.registration_mode = False
@@ -93,6 +95,41 @@ class LLCBridgeTests(unittest.TestCase):
         for name, class_addr, implementation, _, _, _ in BRIDGE_SITES:
             probe.bridge_sites[class_addr] = {'name': name, 'implementation': implementation}
         return probe
+
+    def test_null_task_path_stat_returns_efault(self):
+        """固定任务路径调用点的 stat(NULL) 应返回 Darwin EFAULT。"""
+        probe = self.create_probe()
+        probe.imports[0x1044320e4] = '_stat'
+        probe.errno_slot = probe.allocate(4)
+        probe.reg_write(UC_ARM64_REG_SP, 0x700000000)
+        probe.reg_write(ARGUMENT_REGISTERS[0], 0)
+        probe.reg_write(ARGUMENT_REGISTERS[1], 0x700000018)
+        probe.reg_write(UC_ARM64_REG_X30, 0x102a66ba4)
+        LLCInitProbe.on_instruction(probe, probe.cpu, 0x1044320e4, 4, None)
+        self.assertEqual(probe.reg_read(ARGUMENT_REGISTERS[0]), 0xffffffffffffffff)
+        self.assertEqual(struct.unpack('<I', probe.mem_read(probe.errno_slot, 4))[0], 14)
+        self.assertEqual(probe.null_stat_calls, 1)
+
+    def test_null_task_path_mkdir_returns_efault(self):
+        """空路径 mkdir 应返回 Darwin EFAULT 且不创建合成目录。"""
+        probe = self.create_probe()
+        probe.imports[0x104431514] = '_mkdir'
+        probe.errno_slot = probe.allocate(4)
+        probe.reg_write(ARGUMENT_REGISTERS[0], 0)
+        probe.reg_write(ARGUMENT_REGISTERS[1], 0o755)
+        probe.reg_write(UC_ARM64_REG_X30, 0x102ab2190)
+        LLCInitProbe.on_instruction(probe, probe.cpu, 0x104431514, 4, None)
+        self.assertEqual(probe.reg_read(ARGUMENT_REGISTERS[0]), 0xffffffffffffffff)
+        self.assertEqual(struct.unpack('<I', probe.mem_read(probe.errno_slot, 4))[0], 14)
+        self.assertEqual(probe.null_mkdir_calls, 1)
+
+    def test_null_task_path_fopen_stops(self):
+        """空路径 fopen 必须明确停止，不返回猜测的文件句柄或错误码。"""
+        probe = self.create_probe()
+        probe.imports[0x1044308e4] = '_fopen'
+        probe.reg_write(ARGUMENT_REGISTERS[0], 0)
+        with self.assertRaisesRegex(RuntimeError, 'fopen 收到空路径'):
+            LLCInitProbe.on_instruction(probe, probe.cpu, 0x1044308e4, 4, None)
 
     def test_path_object_handler_is_not_omitted(self):
         """(1,1,8,0) 必须进入真实处理函数，不能伪造空对象。"""

@@ -7,12 +7,13 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from unicorn import UcError
-from unicorn.arm64_const import UC_ARM64_REG_D0, UC_ARM64_REG_PC, UC_ARM64_REG_SP, UC_ARM64_REG_X30
+from unicorn.arm64_const import UC_ARM64_REG_D0, UC_ARM64_REG_PC, UC_ARM64_REG_SP, UC_ARM64_REG_X20, UC_ARM64_REG_X30
 
 import probe_sds_slice as slice_probe
 from guest_empty_state import STATE_ROOT
 from module_container import parse_container
 from probe_native import ARGUMENT_REGISTERS, EXPECTED_SHA256, read_binary
+from probe_core_registry import CoreRegistryProbe
 from probe_unified_boundary import MissingLinkedFunction, load_module
 from probe_unified_router_init import RouterInitProbe
 from probe_vm import MissingCommand
@@ -45,6 +46,8 @@ class LLCInitProbe(RouterInitProbe):
         self.last_vm_diagnostic = None
         self.sdk_context_from_slice = None
         self.synthetic_state_stat_calls = 0
+        self.null_stat_calls = 0
+        self.null_mkdir_calls = 0
         self.synthetic_state_stat_hits = 0
         self.synthetic_state_mkdir_calls = 0
         self.synthetic_state_path = None
@@ -99,7 +102,27 @@ class LLCInitProbe(RouterInitProbe):
                 engine = route[0]
                 vm_context = struct.unpack('<Q', cpu.mem_read(engine, 8))[0]
                 self.last_vm_diagnostic = list(struct.unpack('<II', cpu.mem_read(vm_context + 0x58, 8))) if vm_context else None
+        if name == '_mkdir' and a == 0:
+            if self.errno_slot is None:
+                raise RuntimeError('NULL mkdir 缺少 errno 槽')
+            # 本机 Darwin mkdir(NULL, mode) 返回 -1/EFAULT；不创建目录。
+            cpu.mem_write(self.errno_slot, struct.pack('<I', 14))
+            self.null_mkdir_calls += 1
+            cpu.reg_write(ARGUMENT_REGISTERS[0], 0xffffffffffffffff)
+            cpu.reg_write(UC_ARM64_REG_PC, return_address)
+            return
+        if name == '_fopen' and a == 0:
+            raise RuntimeError('任务文件 fopen 收到空路径；停止在未定义的平台行为前')
         if name == '_stat':
+            if a == 0:
+                if not b or self.errno_slot is None:
+                    raise RuntimeError('NULL stat 缺少缓冲区或 errno 槽')
+                # 本机 Darwin stat(NULL, buffer) 返回 -1/EFAULT；此处不读取空路径。
+                cpu.mem_write(self.errno_slot, struct.pack('<I', 14))
+                self.null_stat_calls += 1
+                cpu.reg_write(ARGUMENT_REGISTERS[0], 0xffffffffffffffff)
+                cpu.reg_write(UC_ARM64_REG_PC, return_address)
+                return
             path = self.cstring(a)
             if not path.startswith(STATE_ROOT):
                 # IPA 资源等其他路径交还父类模型。
@@ -400,8 +423,12 @@ class LLCInitProbe(RouterInitProbe):
         return super().on_instruction(cpu, address, size, context)
 
 
-def inspect(sample):
-    """先准备签名/SDS 与 cJSON 钩子，再执行路由安装与真实 LLC 注册。"""
+class RealCoreLLCInitProbe(LLCInitProbe, CoreRegistryProbe):
+    """复用 LLC 有界依赖模型，并让核心表安装运行已验证的 POSIX 48 位随机序列。"""
+
+
+def inspect(sample, real_core_table=False):
+    """先准备签名/SDS 与 cJSON 钩子，再对照合成或真实核心表的 LLC 路由。"""
     data = read_binary(sample)
     with ZipFile(sample) as archive:
         resource = archive.read('Payload/Cainiao4iPhone.app/yw_1222.jpg')
@@ -410,7 +437,8 @@ def inspect(sample):
 
     def create_probe(*args, **kwargs):
         """保留单个隔离实例，以便继续原始路由安装。"""
-        probe = LLCInitProbe(*args, scenario='baseline', **kwargs)
+        probe_class = RealCoreLLCInitProbe if real_core_table else LLCInitProbe
+        probe = probe_class(*args, scenario='baseline', **kwargs)
         created.append(probe)
         return probe
 
@@ -466,11 +494,27 @@ def inspect(sample):
         probe.native_routes[(1, 1, 8, 0)] = HANDLER_PATH_OBJECT
         # (1,36,1,0) 的注册点 0x102a73178 → 真实处理函数 0x102a73328（模块缓冲分配服务）。
         probe.native_routes[(1, 36, 1, 0)] = 0x102a73328
+        router_input = probe.heap
+        if real_core_table:
+            probe.cpu.mem_write(0x1068f5e40, bytes(8))
+            if probe.run(0x102aa9a30) != 1:
+                raise RuntimeError('真实核心表安装失败')
+            router_input = struct.unpack('<Q', probe.cpu.mem_read(0x1068f5e40, 8))[0]
+            callbacks = struct.unpack('<4Q', probe.cpu.mem_read(router_input, 32))
+            if callbacks != (0x102aa9658, 0x102aa98d4, 0x102aa973c, 0x102aa9940):
+                raise RuntimeError('真实核心表回调地址不符')
+            probe.cpu.reg_write(UC_ARM64_REG_X20, 0x1068f5000)
+            probe.run(0x102ab41c8, stop=0x102ab43b0)
+            root = struct.unpack('<Q', probe.cpu.mem_read(0x1068f7ea0, 8))[0]
+            output = probe.allocate(8)
+            lookup = probe.run(0x102aa937c, (root, 1, 34, 13, 0, output))
+            if lookup != 0 or struct.unpack('<Q', probe.cpu.mem_read(output, 8))[0] != HANDLER_LLC:
+                raise RuntimeError('真实核心表未登记 LLC 处理器')
         probe.observed_commands.clear()
         prior_module_calls = len(probe.completed_module_calls)
         boundary = None
         try:
-            probe.run(0x102b9803c, (probe.heap,))
+            probe.run(0x102b9803c, (router_input,))
             boundary = {'kind': 'returned_to_stop'}
         except MissingCommand:
             boundary = {'kind': 'uninitialized_command', 'ids': probe.missing_command,
@@ -499,10 +543,11 @@ def inspect(sample):
             (2, 1, 25, 0),
         ]
         records = probe.registration_records
-        if [command for command, _ in records] != expected:
+        if not real_core_table and [command for command, _ in records] != expected:
             raise RuntimeError(f'前置注册顺序与证据不符: {records!r}')
         stream = [command for command in probe.observed_commands if command != [1, 37, 1, 1]]
-        if not stream or stream[0] != [1, 34, 13, 0] or not probe.llc_handler_entered:
+        if (not probe.llc_handler_entered or
+                (not real_core_table and (not stream or stream[0] != [1, 34, 13, 0]))):
             raise RuntimeError(f'LLC 分发未在命令流首位: {stream[:8]!r}')
         gate = bytes(probe.cpu.mem_read(0x1069c15b8, 1))[0]
         router = struct.unpack('<Q', probe.cpu.mem_read(0x1068fe200, 8))[0]
@@ -510,10 +555,13 @@ def inspect(sample):
             'binary_sha256': EXPECTED_SHA256,
             'scope': 'bounded native Unified init continuation into real lvm_llc_core registration',
             'entry': '0x102b9803c',
+            'real_core_table': real_core_table,
             'llc_handler': hex(HANDLER_LLC),
             'path_object_handler': hex(HANDLER_PATH_OBJECT),
             'sdk_context_global_linked_from_slice': True,
             'synthetic_state_stat_calls': probe.synthetic_state_stat_calls,
+            'null_stat_calls': probe.null_stat_calls,
+            'null_mkdir_calls': probe.null_mkdir_calls,
             'synthetic_state_stat_hits': probe.synthetic_state_stat_hits,
             'synthetic_state_mkdir_calls': probe.synthetic_state_mkdir_calls,
             'unmodeled_stat_shape': probe.unmodeled_stat_shape,
@@ -566,8 +614,9 @@ def main():
     """仅输出地址、命令编号与初始化边界，不输出候选、密钥或账号数据。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('sample')
+    parser.add_argument('--real-core-table', action='store_true', help='用原生核心表和登记片段替代合成注册回调')
     args = parser.parse_args()
-    print(json.dumps(inspect(args.sample), ensure_ascii=False, indent=2))
+    print(json.dumps(inspect(args.sample, args.real_core_table), ensure_ascii=False, indent=2))
 
 
 if __name__ == '__main__':

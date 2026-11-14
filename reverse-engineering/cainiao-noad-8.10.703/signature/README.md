@@ -1190,3 +1190,9 @@ python3 -B reverse-engineering/cainiao-noad-8.10.703/signature/verify_unified_ou
 同一探针增加 `--with-llc` 的隔离对照：先从已核对的原生登记片段 `0x102ab41c8` 执行到 `0x102ab43b0`，让真实核心表自行登记 `(1,34,13,0) → 0x102ab4068`；再按已验证的 dyld malloc/free 槽调用原生 `cJSON_InitHooks(NULL)`。之后执行次级路由入口，动态到达 `0x102ab4068` LLC 处理器和 `0x102a66ca8` 模块登记器；下一停止点为其在 `0x102a98b3c` 查询公开桥接类 `_dklasdm23jsdafImpl1` 的 `_objc_getClass`。证据见 `real-router-with-llc-evidence.json`。
 
 这个对照证明 LLC 缺项可以由固定原生登记片段补齐，且真实表能将该命令分发到处理器；它**没有**证明真实 App 在该时机已执行登记片段。cJSON 钩子的安装顺序也是隔离实验显式安排，未定位应用内调用点。桥接类之后的 LLC 模块登记、SDK 上下文和 Unified 输出仍未走完；门控标志继续为零，没有可用签名。
+
+### 真实核心表与现有 LLC 前置切片合并
+
+`probe_llc_registration.py --real-core-table` 把先前独立验证的真实核心表安装及 `(1,34,13,0)` 原生登记片段，接到已有的 SDS、cJSON、桥接类和 LLC 模块隔离模型中。真实核心表把 LLC 命令分发到 `0x102ab4068`，随后实际进入模块登记器 `0x102a66ca8`。与旧合成回调路径相比，这条隔离路径的任务文件路径构造器收到两个零数值，返回空指针；这**不能**外推为真实 iPhone 的任务路径为空，设备上的包裹刷新此前已正常完成。
+
+本机 Darwin 对 `stat(NULL, buffer)` 与 `mkdir(NULL, 0755)` 均实测返回 `-1/EFAULT`。探针按此确定性语义继续了两次空路径 `stat` 和一次空路径 `mkdir`，不伪造文件或目录。下一次 `_fopen` 仍收到空路径；由于没有可靠且已验证的该平台行为，探针在导入调用前明确停止，不返回猜测的文件句柄或错误码。`llc-real-core-evidence.json` 记录了这条负例：LLC 处理器进入但未返回，门控仍为零，没有安全因子。旧合成路由证据仍停在另一处 `0x102a64688`，两种隔离入参不能混称同一真实初始化结果。
