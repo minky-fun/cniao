@@ -136,6 +136,28 @@
     "allocation_offset": 259832,
     "allocation_bytes": 262144
   },
+  "unified_image_copy_bytes": 68792,
+  "unified_image_word_zero_phases": {
+    "after_alloc": {
+      "62712": true,
+      "62720": true
+    },
+    "before_copy": {
+      "62712": true,
+      "62720": true
+    },
+    "after_copy": {
+      "62712": false,
+      "62720": false
+    },
+    "after_load": {
+      "62712": true,
+      "62720": true
+    }
+  },
+  "unified_image_load_writers": {
+    "0x102a5dab8": 16
+  },
   "vm_field_writers": [
     {
       "field_offset": 0,
@@ -149,6 +171,12 @@
       "source_register_last_writer": "0x102a2b1fc",
       "source_register_vm_instruction_allocation_offset": 239176,
       "source_register_write_count": 18,
+      "source_load_target_allocation_origin": null,
+      "source_load_target_allocation_offset": null,
+      "source_load_target_sdk_context_offset": null,
+      "source_load_target_image_address": null,
+      "source_load_target_zero_before_run": null,
+      "source_load_target_write_count_during_run": null,
       "write_count": 1
     },
     {
@@ -163,6 +191,12 @@
       "source_register_last_writer": "0x102a2ba1c",
       "source_register_vm_instruction_allocation_offset": 238968,
       "source_register_write_count": 2,
+      "source_load_target_allocation_origin": "0x102a5e330",
+      "source_load_target_allocation_offset": 62712,
+      "source_load_target_sdk_context_offset": null,
+      "source_load_target_image_address": null,
+      "source_load_target_zero_before_run": true,
+      "source_load_target_write_count_during_run": 0,
       "write_count": 1
     },
     {
@@ -177,6 +211,12 @@
       "source_register_last_writer": "0x102a2ba1c",
       "source_register_vm_instruction_allocation_offset": 238952,
       "source_register_write_count": 2,
+      "source_load_target_allocation_origin": "0x102a5e330",
+      "source_load_target_allocation_offset": 62720,
+      "source_load_target_sdk_context_offset": null,
+      "source_load_target_image_address": null,
+      "source_load_target_zero_before_run": true,
+      "source_load_target_write_count_during_run": 0,
       "write_count": 1
     }
   ],

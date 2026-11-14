@@ -23,6 +23,7 @@ class UnifiedHostTests(unittest.TestCase):
         memory.host_libc = ctypes.CDLL(None)
         memory.registration_mode = False
         memory.trace_vm_arena_writes = False
+        memory.trace_unified_image_init = False
         memory.native_stages = Counter()
         memory.one_play = 0x102b8632c
         memory.reg_write(UC_ARM64_REG_X30, 0x800)

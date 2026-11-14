@@ -110,6 +110,28 @@
   "bounded_objc_calls": {},
   "native_stages": {},
   "native_handler_input": null,
+  "unified_image_copy_bytes": 68792,
+  "unified_image_word_zero_phases": {
+    "after_alloc": {
+      "62712": true,
+      "62720": true
+    },
+    "before_copy": {
+      "62712": true,
+      "62720": true
+    },
+    "after_copy": {
+      "62712": false,
+      "62720": false
+    },
+    "after_load": {
+      "62712": true,
+      "62720": true
+    }
+  },
+  "unified_image_load_writers": {
+    "0x102a5dab8": 16
+  },
   "vm_field_writers": null,
   "secondary_router_callbacks": [],
   "execution_limits": {

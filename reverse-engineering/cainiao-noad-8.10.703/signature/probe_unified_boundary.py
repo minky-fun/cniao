@@ -9,7 +9,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from unicorn import UC_HOOK_MEM_WRITE
-from unicorn.arm64_const import UC_ARM64_REG_PC, UC_ARM64_REG_X22, UC_ARM64_REG_X24, UC_ARM64_REG_X27, UC_ARM64_REG_X30
+from unicorn.arm64_const import UC_ARM64_REG_PC, UC_ARM64_REG_X21, UC_ARM64_REG_X22, UC_ARM64_REG_X24, UC_ARM64_REG_X27, UC_ARM64_REG_X28, UC_ARM64_REG_X30
 import probe_sds_slice as slice_probe
 from module_container import parse_container
 from probe_native import ARGUMENT_REGISTERS, EXPECTED_SHA256, NativeProbe, read_binary
@@ -72,16 +72,43 @@ class UnifiedBoundaryProbe(SigningBoundaryProbe):
         self.tracked_vm_register_frames = set()
         self.vm_last_writers = {}
         self.vm_write_counts = Counter()
+        self.vm_load_sources = {}
+        self.vm_image_copy_sizes = {}
+        self.trace_unified_image_init = False
+        self.unified_image_word_phases = {}
+        self.unified_image_word_writers = Counter()
         if struct.unpack('<Q', self.cpu.mem_read(0x1066a3300, 8))[0] != 0x102b878e4:
             raise RuntimeError('One 原生分发指针与主程序数据不符')
 
     def on_instruction(self, cpu, address, size, context):
         """只建模已观察的链接环境和 C 函数；未知符号与平台消息不兜底。"""
+        # VM 加载器复制模块代码时只记录目标内存区和长度。
+        if address == 0x102a5e34c:
+            self.vm_image_copy_sizes[cpu.reg_read(UC_ARM64_REG_X28)] = cpu.reg_read(UC_ARM64_REG_X21)
+        # 只比较两处已定位源字是否为零，不读取或导出其内容。
+        if self.trace_unified_image_init and address in (0x102a5e330, 0x102a5e34c, 0x102a5e358):
+            image = cpu.reg_read(ARGUMENT_REGISTERS[0]) if address == 0x102a5e330 else cpu.reg_read(UC_ARM64_REG_X28)
+            phase = {0x102a5e330: 'after_alloc', 0x102a5e34c: 'before_copy', 0x102a5e358: 'after_copy'}[address]
+            self.unified_image_word_phases[phase] = {
+                offset: bytes(cpu.mem_read(image + offset, 8)) == bytes(8)
+                for offset in (62712, 62720)
+            }
+            if address == 0x102a5e330:
+                cpu.hook_add(UC_HOOK_MEM_WRITE, self.on_unified_image_write,
+                             begin=image + 62712, end=image + 62727)
         # VM 新分配内存区时，只监测末尾固定窗口的写入地址。
         if self.trace_vm_arena_writes and address == 0x102a53414:
             self.track_vm_arena(cpu, cpu.reg_read(ARGUMENT_REGISTERS[0]))
         if self.trace_vm_arena_writes and address == 0x102a5346c:
             self.track_vm_register_frame(cpu, cpu.reg_read(ARGUMENT_REGISTERS[0]))
+        # VM 八字节加载前保存有效地址与目标虚拟寄存器的对应关系，不读取内容。
+        if self.trace_vm_arena_writes and address == 0x102a2ba18:
+            vm_pc = cpu.reg_read(UC_ARM64_REG_X27)
+            destination_index = bytes(cpu.mem_read(vm_pc + 7, 1))[0]
+            destination_slot = cpu.reg_read(UC_ARM64_REG_X24) + destination_index * 8
+            base = cpu.reg_read(ARGUMENT_REGISTERS[1])
+            displacement = cpu.reg_read(ARGUMENT_REGISTERS[2])
+            self.vm_load_sources[destination_slot] = (base, displacement, base + displacement)
         # 只记录原生处理器首两个数值字段，不导出输入指针或字符串。
         if address == 0x102ba9304:
             argument = cpu.reg_read(ARGUMENT_REGISTERS[0])
@@ -230,6 +257,11 @@ class UnifiedBoundaryProbe(SigningBoundaryProbe):
             self.vm_last_writers[position] = writer
             self.vm_write_counts[position] += 1
 
+    def on_unified_image_write(self, cpu, access, address, size, value, context):
+        """只统计加载阶段两处固定源字的原生写入指令。"""
+        if self.trace_unified_image_init:
+            self.unified_image_word_writers[hex(cpu.reg_read(UC_ARM64_REG_PC))] += 1
+
 
 def verify_native_route(data):
     """执行注册片段，核对 (2,23,1,0) 的真实处理地址，不调用处理器。"""
@@ -293,8 +325,19 @@ def inspect(sample, with_native_route=True):
         missing.update(diagnostic_fields=list(diagnostic), missing_library='lvm_minilibc')
         _, library = load_module(probe, *LIBRARY, 'lvm_minilibc')
         before_unified_load = set(probe.allocations)
+        probe.trace_unified_image_init = True
         engine, loaded = load_module(probe, *UNIFIED, 'lvm_unifiedsec')
+        probe.trace_unified_image_init = False
         unified_load_allocations = set(probe.allocations) - before_unified_load
+        unified_image = [arena for arena in unified_load_allocations
+                         if probe.allocations[arena] == 299848 and probe.allocation_origins[arena] == 0x102a5e330]
+        if len(unified_image) != 1:
+            raise RuntimeError('Unified VM 内存区与固定样本不符')
+        unified_image = unified_image[0]
+        unified_words_before_run = {
+            offset: bytes(probe.cpu.mem_read(unified_image + offset, 8)) == bytes(8)
+            for offset in (62712, 62720)
+        }
         if library['load_status'] or loaded['load_status']:
             raise RuntimeError('补齐库后仍未完成原生模块加载')
         if with_native_route:
@@ -323,6 +366,9 @@ def inspect(sample, with_native_route=True):
         probe.cpu.mem_write(public_arguments, struct.pack('<QQ', request, outputs))
         probe.cpu.mem_write(arguments, struct.pack('<QQ', public_arguments, error))
         probe.trace_vm_arena_writes = True
+        # 两处已定位的 Unified 加载源字只做定点写入观测，不改变其内容。
+        probe.cpu.hook_add(UC_HOOK_MEM_WRITE, probe.on_vm_arena_write,
+                           begin=unified_image + 62712, end=unified_image + 62727)
         for arena, origin in probe.allocation_origins.items():
             if origin == 0x102a53414:
                 probe.track_vm_arena(probe.cpu, arena)
@@ -371,6 +417,10 @@ def inspect(sample, with_native_route=True):
                 source_writer = probe.vm_last_writers.get(writer[2]) if writer is not None and writer[2] is not None else None
                 source_writer_arena = next((start for start, length in probe.allocations.items()
                                             if source_writer is not None and start <= source_writer[1] < start + length), None)
+                load = probe.vm_load_sources.get(writer[2]) if source_writer is not None and source_writer[0] == 0x102a2ba1c else None
+                load_target_arena = next((start for start, length in probe.allocations.items()
+                                          if load is not None and start <= load[2] < start + length), None)
+                sdk_context = struct.unpack('<Q', probe.cpu.mem_read(0x1068f9e78, 8))[0]
                 vm_field_writers.append({
                     'field_offset': offset,
                     'last_writer': hex(writer[0]) if writer is not None else None,
@@ -385,6 +435,18 @@ def inspect(sample, with_native_route=True):
                     if source_writer_arena is not None else None,
                     'source_register_write_count': probe.vm_write_counts[writer[2]]
                     if writer is not None and writer[2] is not None else None,
+                    'source_load_target_allocation_origin': hex(probe.allocation_origins[load_target_arena])
+                    if load_target_arena is not None else None,
+                    'source_load_target_allocation_offset': load[2] - load_target_arena
+                    if load_target_arena is not None else None,
+                    'source_load_target_sdk_context_offset': load[2] - sdk_context
+                    if load is not None and sdk_context <= load[2] < sdk_context + 0x200 else None,
+                    'source_load_target_image_address': hex(load[2])
+                    if load is not None and 0x100000000 <= load[2] < 0x107000000 else None,
+                    'source_load_target_zero_before_run': unified_words_before_run.get(load[2] - unified_image)
+                    if load is not None else None,
+                    'source_load_target_write_count_during_run': probe.vm_write_counts[load[2]]
+                    if load is not None else None,
                     'write_count': probe.vm_write_counts[position],
                 })
         return {
@@ -409,6 +471,12 @@ def inspect(sample, with_native_route=True):
             'bounded_objc_calls': dict(probe.runtime_calls),
             'native_stages': dict(probe.native_stages),
             'native_handler_input': probe.native_handler_input,
+            'unified_image_copy_bytes': probe.vm_image_copy_sizes.get(unified_image),
+            'unified_image_word_zero_phases': {
+                **probe.unified_image_word_phases,
+                'after_load': unified_words_before_run,
+            },
+            'unified_image_load_writers': dict(probe.unified_image_word_writers),
             'vm_field_writers': vm_field_writers,
             'secondary_router_callbacks': probe.secondary_router_callbacks,
             'execution_limits': {'timeout_per_run_us': probe.execution_timeout_us, 'instruction_limit_per_run': probe.instruction_limit},
