@@ -1152,3 +1152,11 @@ python3 -B reverse-engineering/cainiao-noad-8.10.703/signature/verify_unified_ou
 `verify_unified_output_keys.py` 现逐项校验固定主程序中 `sp+0xd0` 起的 216 字节请求结构的 20 条写入指令。已确认的偏移为：`appkey` 指针/长度 `+0/+8`、`data` `+0x18/+0x20`、`useWua` 数值 `+0x30`、`env` 数值 `+0x38`、`api` `+0x40/+0x48`、组装后的扩展字符串 `+0x58/+0x60`、`authCode` `+0x70/+0x78`、`signKey` `+0x88/+0x90`、`miniWua` `+0xa0/+0xa8`、`requestId` `+0xb8/+0xc0`、`bizId` 数值 `+0xd0`、`flag` 数值 `+0xd4`。包装器先按这些键从输入字典读取；其中 `env` 会被转换为受限整数，`+0x58` 取包装器组装方法的返回值，不能直接等同于原始 `extendParas` 对象。
 
 这发现了离线探针的两处无依据填充：旧脚本在 `+0x58` 和 `+0x70` 放了空串指针；后者实际是 `authCode` 槽。现仅给有明确来源的 `appkey`、`data`、`api` 放合成字符串，其他槽保持零并明确标记 `env` 和扩展字符串尚未建模。重跑有路由与无路由两组后，前者仍止于 `0x102b9bb6c`，后者仍缺 `(2,23,1,0)`；这一修正未生成安全因子。上述 20 条静态指令校验只确认槽位布局，不证明当前合成请求与真实 Objective-C 包装器调用等价。
+
+### 扩展参数的组装方式
+
+`SecurityGuardOpenUnifiedSecurity` 的实例方法表把 `assembleExtendParam:` 指向 `0x102b5a694`，`urlEncodeString:` 指向 `0x102b5a83c`。包装器在 `0x102b59d70` 把 `extendParas` 对象交给前者，并把返回字符串的 UTF-8 指针与长度放入请求 `+0x58/+0x60`。`assembleExtendParam:` 对输入字典调用 `allKeys`，再调用 `enumerateObjectsUsingBlock:`；这一段没有看到排序调用。块内跳过空键，只对字符串且不等于 `NSNull` 的值追加 `键=值`，键和值分别经过 `urlEncodeString:`。非首个枚举索引的 `&` 在值类型检查之前追加，不能把代码简化成“先过滤再用 `&` 连接”。静态解码的格式常量是 `%@=%@`、`%@`、`&`。
+
+`urlEncodeString:` 将输入转成 UTF-8 C 字符串，再调用 `0x102b67988`。该函数的逐字节分支保留 ASCII 字母、数字及 `.-*_`，将空格写为 `+`，其他字节写为 `%` 加两位**大写**十六进制；常量表为 `0123456789ABCDEF`。这与直接使用 JavaScript 的 `encodeURIComponent` 不等价。以上是固定 IPA 的原生指令和常量证据，尚未跨 Objective-C 容器执行真实 `extendParas` 样本；尤其是 `allKeys` 的实际顺序不能从这段代码推成字典插入顺序。离线探针仍把 `+0x58` 标为未建模，没有用猜测的编码字符串继续签名。
+
+`verify_unified_output_keys.py` 现对上述格式常量、允许字符表、相关 Objective-C selector 和两个实例方法地址做固定摘要校验。它只校验原生样本的静态事实；完整 `extendParas` 组装尚未以真实字典输入做动态对照。

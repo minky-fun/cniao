@@ -28,6 +28,14 @@ KEYS = (
     (0x1068FC743, 0x104826CB3, 0x104826CBA, 7, 3, 47, "subtract_xor", "appkey"),
     (0x1068FC7A7, 0x104826D1E, 0x104825994, 5, 4, 151, "xor_subtract", "flag"),
     (0x1068FC7AD, 0x104826D23, 0x104825998, 9, 4, 121, "subtract_xor", "authCode"),
+    (0x1068FC694, 0x104826C20, 0x104825990, 3, 4, 17, "xor_add", "%s"),
+    (0x1068FC6B3, 0x104826C3D, 0x104826C43, 6, 2, 221, "subtract_xor", "%@=%@"),
+    (0x1068FC6BA, 0x104826C45, 0x1048259B0, 9, 4, 129, "xor_add", "NSString"),
+    (0x1068FC6C4, 0x104826C4E, 0x104826C50, 2, 3, 113, "subtract_xor", "&"),
+    (0x1068FC6C7, 0x104826C53, 0x104826C56, 3, 3, 109, "xor_subtract", "%@"),
+    (0x1068FD002, 0x104827489, 0x10482749A, 17, 3, 125, "subtract_xor", "0123456789ABCDEF"),
+    (0x1068FD014, 0x10482749D, 0x104825994, 2, 4, 151, "xor_subtract", "%"),
+    (0x1068FD017, 0x10482749F, 0x104825998, 5, 4, 121, "subtract_xor", ".-*_"),
 )
 
 # The Unified wrapper looks up these CFString keys from the input dictionary.
@@ -82,6 +90,23 @@ RAW_LAYOUT = (
     ("flag number", 0xD4, 0x102B59F30, 0xB901A7E8),
 )
 
+EXTEND_SELECTORS = (
+    (0x10620A998, "assembleExtendParam:"),
+    (0x106207778, "allKeys"),
+    (0x1062297B0, "enumerateObjectsUsingBlock:"),
+    (0x106257480, "objectForKeyedSubscript:"),
+    (0x106209768, "appendFormat:"),
+    (0x1062AC0E8, "urlEncodeString:"),
+    (0x106245F40, "isKindOfClass:"),
+    (0x106244FA8, "isEqual:"),
+    (0x106210420, "cStringUsingEncoding:"),
+)
+
+EXTEND_METHODS = {
+    "assembleExtendParam:": 0x102B5A694,
+    "urlEncodeString:": 0x102B5A83C,
+}
+
 
 def image_reader(data: bytes):
     """Return a bounded VM-address reader for the fixed thin Mach-O executable."""
@@ -110,7 +135,7 @@ def image_reader(data: bytes):
 
 
 def verify(ipa_path: str):
-    """Check the input dictionary, six result keys, and four fixed writebacks."""
+    """Check Unified input/output slots and extension encoder metadata."""
     with zipfile.ZipFile(ipa_path) as archive:
         data = archive.read("Payload/Cainiao4iPhone.app/Cainiao4iPhone")
     if hashlib.sha256(data).hexdigest() != EXPECTED_SHA256:
@@ -151,6 +176,29 @@ def verify(ipa_path: str):
         if offset >= 216 or struct.unpack("<I", read(instruction, 4))[0] != opcode:
             raise ValueError(f"raw ABI store mismatch for {name}")
         print(f"request +{offset:#x} <- {name}")
+
+    for slot, expected in EXTEND_SELECTORS:
+        pointer = struct.unpack("<Q", read(slot, 8))[0]
+        if read(pointer, len(expected) + 1) != expected.encode() + b"\0":
+            raise ValueError(f"extension selector mismatch for {expected}")
+        print(f"extension selector {expected}")
+
+    unified_class = 0x10643E938
+    class_ro = struct.unpack("<Q", read(unified_class + 32, 8))[0] & ~7
+    methods = struct.unpack("<Q", read(class_ro + 32, 8))[0]
+    entry_size, count = struct.unpack("<II", read(methods, 8))
+    if entry_size != 24 or count != 5:
+        raise ValueError("Unified method table shape changed")
+    found = {}
+    for index in range(count):
+        name_pointer, _, implementation = struct.unpack("<QQQ", read(methods + 8 + index * 24, 24))
+        for expected in EXTEND_METHODS:
+            if read(name_pointer, len(expected) + 1) == expected.encode() + b"\0":
+                found[expected] = implementation
+    if found != EXTEND_METHODS:
+        raise ValueError("extension method table mismatch")
+    for name, implementation in found.items():
+        print(f"extension method {name} {implementation:#x}")
 
     for name, cfstring, key_instruction, key_opcode, value_instruction, value_opcode, slot in OUTPUT_SLOTS:
         runtime_string, length = struct.unpack("<QQ", read(cfstring + 16, 16))
