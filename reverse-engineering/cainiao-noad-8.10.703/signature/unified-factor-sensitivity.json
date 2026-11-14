@@ -1,0 +1,210 @@
+{
+  "binary_sha256": "d305a955a56094e30bc693249e455fdae9fd8ba04cc2ec66e573ca02bb0e5b61",
+  "scope": "six synthetic Unified raw-ABI scalar combinations; not real device parameter values",
+  "route_model": "existing native route registration model",
+  "input_assembled_extend": "pageId= from absent x-page-url public fixture",
+  "cases": [
+    {
+      "use_wua": 0,
+      "env": 0,
+      "boundary_kind": "unmapped_memory",
+      "fault_pc": "0x102b9bb6c",
+      "native_handler_first_three": [
+        0,
+        0,
+        0
+      ],
+      "gate_flag": 0,
+      "commands": [
+        [
+          1,
+          37,
+          1,
+          1
+        ],
+        [
+          2,
+          23,
+          1,
+          0
+        ],
+        [
+          2,
+          23,
+          18,
+          0
+        ]
+      ],
+      "nonzero_output_slots": []
+    },
+    {
+      "use_wua": 0,
+      "env": 1,
+      "boundary_kind": "unmapped_memory",
+      "fault_pc": "0x102b9bb6c",
+      "native_handler_first_three": [
+        0,
+        0,
+        0
+      ],
+      "gate_flag": 0,
+      "commands": [
+        [
+          1,
+          37,
+          1,
+          1
+        ],
+        [
+          2,
+          23,
+          1,
+          0
+        ],
+        [
+          2,
+          23,
+          18,
+          0
+        ]
+      ],
+      "nonzero_output_slots": []
+    },
+    {
+      "use_wua": 0,
+      "env": 2,
+      "boundary_kind": "unmapped_memory",
+      "fault_pc": "0x102b9bb6c",
+      "native_handler_first_three": [
+        0,
+        0,
+        0
+      ],
+      "gate_flag": 0,
+      "commands": [
+        [
+          1,
+          37,
+          1,
+          1
+        ],
+        [
+          2,
+          23,
+          1,
+          0
+        ],
+        [
+          2,
+          23,
+          18,
+          0
+        ]
+      ],
+      "nonzero_output_slots": []
+    },
+    {
+      "use_wua": 1,
+      "env": 0,
+      "boundary_kind": "unmapped_memory",
+      "fault_pc": "0x102b9bb6c",
+      "native_handler_first_three": [
+        0,
+        0,
+        0
+      ],
+      "gate_flag": 0,
+      "commands": [
+        [
+          1,
+          37,
+          1,
+          1
+        ],
+        [
+          2,
+          23,
+          1,
+          0
+        ],
+        [
+          2,
+          23,
+          18,
+          0
+        ]
+      ],
+      "nonzero_output_slots": []
+    },
+    {
+      "use_wua": 1,
+      "env": 1,
+      "boundary_kind": "unmapped_memory",
+      "fault_pc": "0x102b9bb6c",
+      "native_handler_first_three": [
+        0,
+        0,
+        0
+      ],
+      "gate_flag": 0,
+      "commands": [
+        [
+          1,
+          37,
+          1,
+          1
+        ],
+        [
+          2,
+          23,
+          1,
+          0
+        ],
+        [
+          2,
+          23,
+          18,
+          0
+        ]
+      ],
+      "nonzero_output_slots": []
+    },
+    {
+      "use_wua": 1,
+      "env": 2,
+      "boundary_kind": "unmapped_memory",
+      "fault_pc": "0x102b9bb6c",
+      "native_handler_first_three": [
+        0,
+        0,
+        0
+      ],
+      "gate_flag": 0,
+      "commands": [
+        [
+          1,
+          37,
+          1,
+          1
+        ],
+        [
+          2,
+          23,
+          1,
+          0
+        ],
+        [
+          2,
+          23,
+          18,
+          0
+        ]
+      ],
+      "nonzero_output_slots": []
+    }
+  ],
+  "all_same_boundary": true,
+  "signature_generated": false,
+  "private_values_exported": false,
+  "network_requests_sent": 0
+}

@@ -71,6 +71,9 @@ class BridgeMemory(LLCInitProbe, StateMemory):
         self.signing_engine = None
         self.allocations = {}
         self.allocation_origins = {}
+        self.vm_image_copy_sizes = {}
+        self.trace_unified_image_init = False
+        self.trace_vm_arena_writes = False
 
         class NoClock:
             def handle(self, probe, address):

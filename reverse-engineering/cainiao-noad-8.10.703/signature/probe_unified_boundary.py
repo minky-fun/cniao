@@ -296,8 +296,12 @@ def load_module(probe, source, size, bizid):
     return engine, {'bizid': bizid, 'source': hex(source), 'container_bytes': size, 'bytecode_bytes': len(code), 'business_bindings': len(bindings), 'load_status': status}
 
 
-def inspect(sample, with_native_route=True):
-    """先对照缺库/补库加载，再执行有明确字段来源的合成 Unified 原始 ABI。"""
+def inspect(sample, with_native_route=True, use_wua=0, env=0):
+    """先对照依赖加载，再执行指定 useWua 与 env 的合成 Unified 原始 ABI。"""
+    if use_wua not in (0, 1):
+        raise ValueError('useWua 试验值只能是 0 或 1')
+    if env not in (0, 1, 2):
+        raise ValueError('env 试验值只能是 0、1 或 2')
     data = read_binary(sample)
     route = verify_native_route(data)
     with ZipFile(sample) as archive:
@@ -359,6 +363,8 @@ def inspect(sample, with_native_route=True):
         probe.synthetic_unified_request = request
         probe.cpu.mem_write(request, bytes(216))
         probe.cpu.mem_write(outputs, bytes(48))
+        probe.cpu.mem_write(request + 0x30, struct.pack('<Q', use_wua))
+        probe.cpu.mem_write(request + 0x38, struct.pack('<I', env))
         # 公开样本不含 x-page-url；原生单键字典及编码规则推得 pageId=。
         fields = ((0, probe.appkey), (0x18, probe.fixture_input('security-factors')), (0x40, API), (0x58, 'pageId='))
         for offset, text in fields:
@@ -463,7 +469,7 @@ def inspect(sample, with_native_route=True):
                 'gate_flag_at_stop': bytes(probe.cpu.mem_read(0x1069c15b8, 1))[0],
                 'secondary_error_router_at_stop': hex(struct.unpack('<Q', probe.cpu.mem_read(0x1068fe200, 8))[0]),
             },
-            'raw_abi': {'request_bytes': 216, 'output_slots': 6, 'input_mode': 'security-factors', 'input_fields': 22, 'use_wua': 0, 'env_modeled': False, 'api_offset': '0x40', 'assembled_extend_offset': '0x58', 'assembled_extend_modeled': True, 'assembled_extend_fixture': 'pageId= from absent x-page-url', 'auth_code_offset': '0x70', 'optional_fields': 'zero pointer slots; no device values guessed', 'objc_wrapper_conformance_verified': False},
+            'raw_abi': {'request_bytes': 216, 'output_slots': 6, 'input_mode': 'security-factors', 'input_fields': 22, 'use_wua': use_wua, 'env': env, 'env_is_experimental': True, 'api_offset': '0x40', 'assembled_extend_offset': '0x58', 'assembled_extend_modeled': True, 'assembled_extend_fixture': 'pageId= from absent x-page-url', 'auth_code_offset': '0x70', 'optional_fields': 'zero pointer slots; no device values guessed', 'objc_wrapper_conformance_verified': False},
             'execution': {'vm_status': status, 'boundary': boundary, 'nonzero_output_slots': slots, 'error_slot_at_stop': struct.unpack('<I', probe.cpu.mem_read(error, 4))[0], 'error_slot_is_final': False, 'observed_commands': probe.observed_commands[before:]},
             'link_only_symbols': sorted(probe.linked), 'link_only_execution': probe.linked_execution,
             'loader_environment_queries': probe.loader_environment_queries,
@@ -500,8 +506,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('sample')
     parser.add_argument('--without-native-route', action='store_true', help='保留 (2,23,1,0) 缺失路由作为对照')
+    parser.add_argument('--use-wua', type=int, choices=(0, 1), default=0, help='仅比较合成 useWua=0/1 的离线边界')
+    parser.add_argument('--env', type=int, choices=(0, 1, 2), default=0, help='仅比较合成 env=0/1/2 的离线边界')
     args = parser.parse_args()
-    print(json.dumps(inspect(args.sample, not args.without_native_route), ensure_ascii=False, indent=2))
+    print(json.dumps(inspect(args.sample, not args.without_native_route, args.use_wua, args.env), ensure_ascii=False, indent=2))
 
 
 if __name__ == '__main__':
