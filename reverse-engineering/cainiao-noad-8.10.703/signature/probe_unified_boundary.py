@@ -64,6 +64,8 @@ class UnifiedBoundaryProbe(SigningBoundaryProbe):
         self.registration_records = []
         self.native_stages = Counter()
         self.secondary_router_callbacks = []
+        self.capture_secondary_dispatch = False
+        self.secondary_dispatch_input = None
         self.native_handler_input = None
         self.native_handler_address = None
         self.synthetic_unified_request = None
@@ -82,6 +84,18 @@ class UnifiedBoundaryProbe(SigningBoundaryProbe):
 
     def on_instruction(self, cpu, address, size, context):
         """只建模已观察的链接环境和 C 函数；未知符号与平台消息不兜底。"""
+        if (self.capture_secondary_dispatch and address == self.callback + 4
+                and cpu.reg_read(UC_ARM64_REG_X30) == 0x102b9bb88):
+            values = [cpu.reg_read(register) for register in ARGUMENT_REGISTERS[:5]]
+            if values[:3] != [1, 8, 2] or values[4] != 0 or not self.stack <= values[3] < self.stack + 0x100000:
+                raise RuntimeError('次级分发调用约定与固定样本不符')
+            self.secondary_dispatch_input = {
+                'ids': values[:3],
+                'payload_in_synthetic_stack': True,
+                'fifth_argument': values[4],
+                'return_address': '0x102b9bb88',
+            }
+            raise MissingCommand('次级分发处理尚未建模')
         # VM 加载器复制模块代码时只记录目标内存区和长度。
         if address == 0x102a5e34c:
             self.vm_image_copy_sizes[cpu.reg_read(UC_ARM64_REG_X28)] = cpu.reg_read(UC_ARM64_REG_X21)
@@ -296,8 +310,8 @@ def load_module(probe, source, size, bizid):
     return engine, {'bizid': bizid, 'source': hex(source), 'container_bytes': size, 'bytecode_bytes': len(code), 'business_bindings': len(bindings), 'load_status': status}
 
 
-def inspect(sample, with_native_route=True, use_wua=0, env=0):
-    """先对照依赖加载，再执行指定 useWua 与 env 的合成 Unified 原始 ABI。"""
+def inspect(sample, with_native_route=True, use_wua=0, env=0, with_secondary_router_prefix=False):
+    """先对照依赖加载，再执行指定标量与可选原生次级路由前缀。"""
     if use_wua not in (0, 1):
         raise ValueError('useWua 试验值只能是 0 或 1')
     if env not in (0, 1, 2):
@@ -308,10 +322,15 @@ def inspect(sample, with_native_route=True, use_wua=0, env=0):
         resource = archive.read('Payload/Cainiao4iPhone.app/yw_1222.jpg')
         bundle = plistlib.loads(archive.read('Payload/Cainiao4iPhone.app/Info.plist'))['CFBundleIdentifier']
     created = []
+    if with_secondary_router_prefix:
+        from probe_unified_router_init import RouterInitProbe
+        probe_class = RouterInitProbe
+    else:
+        probe_class = UnifiedBoundaryProbe
 
     def create_probe(*args, **kwargs):
         """保留本轮探针以继续加载依赖，不保存 guest 内存到磁盘。"""
-        probe = UnifiedBoundaryProbe(*args, scenario='baseline', **kwargs)
+        probe = probe_class(*args, scenario='baseline', **kwargs)
         created.append(probe)
         return probe
 
@@ -321,6 +340,28 @@ def inspect(sample, with_native_route=True, use_wua=0, env=0):
         if len(created) != 1:
             raise RuntimeError('统一安全实验探针数不符')
         probe = created[0]
+        secondary_router_prefix = None
+        if with_secondary_router_prefix:
+            try:
+                probe.run(0x102b9803c, (probe.heap,))
+            except MissingCommand:
+                pass
+            else:
+                raise RuntimeError('次级路由前缀边界变化')
+            prefix_records = list(probe.registration_records)
+            if (len(prefix_records) != 22 or probe.missing_command != [1, 34, 13, 0]
+                    or struct.unpack('<Q', probe.cpu.mem_read(0x1068fe200, 8))[0] != probe.heap):
+                raise RuntimeError('次级路由前缀与固定样本证据不符')
+            secondary_router_prefix = {
+                'native_entry': '0x102b9803c',
+                'registrations_before_module_boundary': len(prefix_records),
+                'next_uninitialized_command': probe.missing_command,
+                'installed_by_native_code': True,
+                'synthetic_registration_callbacks': True,
+            }
+            probe.registration_records.clear()
+            probe.missing_command = None
+            probe.capture_secondary_dispatch = True
         failed_engine, missing = load_module(probe, *UNIFIED, 'lvm_unifiedsec')
         context = struct.unpack('<Q', probe.cpu.mem_read(failed_engine, 8))[0]
         diagnostic = struct.unpack('<II', probe.cpu.mem_read(context + 0x58, 8))
@@ -387,7 +428,10 @@ def inspect(sample, with_native_route=True, use_wua=0, env=0):
             status = probe.run(0x102a518ec, (engine, 1, arguments, 2, result))
             boundary = {'kind': 'vm_returned', 'result_is_one': struct.unpack('<Q', probe.cpu.mem_read(result, 8))[0] == 1}
         except MissingCommand:
-            boundary = {'kind': 'uninitialized_command', 'ids': probe.missing_command}
+            if probe.secondary_dispatch_input is not None:
+                boundary = {'kind': 'secondary_dispatch_unmodeled', **probe.secondary_dispatch_input}
+            else:
+                boundary = {'kind': 'uninitialized_command', 'ids': probe.missing_command}
         except MissingLinkedFunction:
             boundary = {'kind': 'unimplemented_linked_function', 'symbol': probe.linked_execution}
         except slice_probe.UcError as stopped:
@@ -460,6 +504,7 @@ def inspect(sample, with_native_route=True, use_wua=0, env=0):
             'scope': 'native Unified dependency and raw-ABI synthetic execution boundary; not the Objective-C wrapper, portable signer, or server validation',
             'without_library': missing, 'library': library, 'with_library': loaded,
             'native_route': {**route, 'enabled': with_native_route},
+            'secondary_router_prefix': secondary_router_prefix,
             'one_runtime_registration': {
                 'handler_count': len(probe.registration_records),
                 'selected_handler': hex(dict(probe.registration_records)[(2, 23, 18, 0)]) if with_native_route else None,
@@ -508,8 +553,9 @@ def main():
     parser.add_argument('--without-native-route', action='store_true', help='保留 (2,23,1,0) 缺失路由作为对照')
     parser.add_argument('--use-wua', type=int, choices=(0, 1), default=0, help='仅比较合成 useWua=0/1 的离线边界')
     parser.add_argument('--env', type=int, choices=(0, 1, 2), default=0, help='仅比较合成 env=0/1/2 的离线边界')
+    parser.add_argument('--with-secondary-router-prefix', action='store_true', help='先执行原生次级路由安装前缀，停在 LLC 模块登记边界')
     args = parser.parse_args()
-    print(json.dumps(inspect(args.sample, not args.without_native_route, args.use_wua, args.env), ensure_ascii=False, indent=2))
+    print(json.dumps(inspect(args.sample, not args.without_native_route, args.use_wua, args.env, args.with_secondary_router_prefix), ensure_ascii=False, indent=2))
 
 
 if __name__ == '__main__':

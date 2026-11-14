@@ -6,6 +6,7 @@ import unittest
 from unicorn.arm64_const import UC_ARM64_REG_PC, UC_ARM64_REG_X30
 from probe_native import ARGUMENT_REGISTERS
 from probe_unified_boundary import LOADER_ENVIRONMENT, MissingLinkedFunction, UnifiedBoundaryProbe
+from probe_vm import MissingCommand
 from test_guest_empty_state import StateMemory
 
 
@@ -24,10 +25,25 @@ class UnifiedHostTests(unittest.TestCase):
         memory.registration_mode = False
         memory.trace_vm_arena_writes = False
         memory.trace_unified_image_init = False
+        memory.capture_secondary_dispatch = False
         memory.native_stages = Counter()
         memory.one_play = 0x102b8632c
         memory.reg_write(UC_ARM64_REG_X30, 0x800)
         return memory
+
+    def test_secondary_dispatch_uses_payload_as_fourth_argument(self):
+        """次级回调的第四参是栈上载荷指针，第五参才是零标志。"""
+        memory = self.create_memory()
+        memory.capture_secondary_dispatch = True
+        memory.stack = 0x700000000
+        for register, value in zip(ARGUMENT_REGISTERS[:5], (1, 8, 2, memory.stack + 0x10, 0)):
+            memory.reg_write(register, value)
+        memory.reg_write(UC_ARM64_REG_X30, 0x102b9bb88)
+        with self.assertRaises(MissingCommand):
+            UnifiedBoundaryProbe.on_instruction(memory, memory.cpu, memory.callback + 4, 4, None)
+        self.assertEqual(memory.secondary_dispatch_input['ids'], [1, 8, 2])
+        self.assertTrue(memory.secondary_dispatch_input['payload_in_synthetic_stack'])
+        self.assertEqual(memory.secondary_dispatch_input['fifth_argument'], 0)
 
     def test_link_only_traps(self):
         """解析只返回隔离回调槽；执行必须失败，不能调用宿主 fchmod/socketpair。"""
