@@ -359,8 +359,8 @@ def inspect(sample, with_native_route=True):
         probe.synthetic_unified_request = request
         probe.cpu.mem_write(request, bytes(216))
         probe.cpu.mem_write(outputs, bytes(48))
-        # 对应原生包装器 sp+0xd0 的偏移；api 在 +0x40，扩展参数在 +0x58。
-        fields = ((0, probe.appkey), (0x18, probe.fixture_input('security-factors')), (0x40, API), (0x58, ''), (0x70, ''))
+        # 只填已有明确来源的字符串；组装扩展值和可选 authCode 不猜空串。
+        fields = ((0, probe.appkey), (0x18, probe.fixture_input('security-factors')), (0x40, API))
         for offset, text in fields:
             probe.cpu.mem_write(request + offset, struct.pack('<QI', probe.write_string(text), len(text.encode('utf8'))))
         probe.cpu.mem_write(public_arguments, struct.pack('<QQ', request, outputs))
@@ -463,7 +463,7 @@ def inspect(sample, with_native_route=True):
                 'gate_flag_at_stop': bytes(probe.cpu.mem_read(0x1069c15b8, 1))[0],
                 'secondary_error_router_at_stop': hex(struct.unpack('<Q', probe.cpu.mem_read(0x1068fe200, 8))[0]),
             },
-            'raw_abi': {'request_bytes': 216, 'output_slots': 6, 'input_mode': 'security-factors', 'input_fields': 22, 'use_wua': 0, 'api_offset': '0x40', 'assembled_extend_offset': '0x58', 'assembled_extend_modeled': False, 'optional_fields': 'explicitly empty; no device values guessed', 'objc_wrapper_conformance_verified': False},
+            'raw_abi': {'request_bytes': 216, 'output_slots': 6, 'input_mode': 'security-factors', 'input_fields': 22, 'use_wua': 0, 'env_modeled': False, 'api_offset': '0x40', 'assembled_extend_offset': '0x58', 'assembled_extend_modeled': False, 'auth_code_offset': '0x70', 'optional_fields': 'zero pointer slots; no device values guessed', 'objc_wrapper_conformance_verified': False},
             'execution': {'vm_status': status, 'boundary': boundary, 'nonzero_output_slots': slots, 'error_slot_at_stop': struct.unpack('<I', probe.cpu.mem_read(error, 4))[0], 'error_slot_is_final': False, 'observed_commands': probe.observed_commands[before:]},
             'link_only_symbols': sorted(probe.linked), 'link_only_execution': probe.linked_execution,
             'loader_environment_queries': probe.loader_environment_queries,

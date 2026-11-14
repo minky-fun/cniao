@@ -58,6 +58,30 @@ INPUT_FIELDS = (
     ("useWua", 0x10572DCF8, 0x1028139F4, 0xA9057FE8, "x5 as NSNumber"),
 )
 
+# The wrapper request begins at sp+0xd0; these stores are offsets into its 216-byte ABI.
+RAW_LAYOUT = (
+    ("appkey pointer", 0x00, 0x102B59E50, 0xF9006BE0),
+    ("appkey length", 0x08, 0x102B59E60, 0xB900DBE0),
+    ("data pointer", 0x18, 0x102B59E68, 0xF90077F9),
+    ("data length", 0x20, 0x102B59E7C, 0xB900F3E0),
+    ("useWua number", 0x30, 0x102B59E98, 0xF90083E8),
+    ("env number", 0x38, 0x102B59E9C, 0xB9010BFA),
+    ("api pointer", 0x40, 0x102B59EB8, 0xF9008BE0),
+    ("api length", 0x48, 0x102B59EC8, 0xB9011BE0),
+    ("assembled extend pointer", 0x58, 0x102B59EE4, 0xF90097E0),
+    ("assembled extend length", 0x60, 0x102B59EF4, 0xB90133E0),
+    ("authCode pointer", 0x70, 0x102B59F10, 0xF900A3E0),
+    ("authCode length", 0x78, 0x102B59F20, 0xB9014BE0),
+    ("signKey pointer", 0x88, 0x102B59F64, 0xF900AFE0),
+    ("signKey length", 0x90, 0x102B59F74, 0xB90163E0),
+    ("miniWua pointer", 0xA0, 0x102B59FC0, 0xF900BBE0),
+    ("miniWua length", 0xA8, 0x102B59FD0, 0xB9017BE0),
+    ("requestId pointer", 0xB8, 0x102B5A018, 0xF900C7E0),
+    ("requestId length", 0xC0, 0x102B5A028, 0xB90193E0),
+    ("bizId number", 0xD0, 0x102B59F28, 0xB901A3E8),
+    ("flag number", 0xD4, 0x102B59F30, 0xB901A7E8),
+)
+
 
 def image_reader(data: bytes):
     """Return a bounded VM-address reader for the fixed thin Mach-O executable."""
@@ -122,6 +146,11 @@ def verify(ipa_path: str):
         if decoded.get(runtime_string) != name or length != len(name):
             raise ValueError(f"request key mismatch for {name}")
         print(f"request key {name}")
+
+    for name, offset, instruction, opcode in RAW_LAYOUT:
+        if offset >= 216 or struct.unpack("<I", read(instruction, 4))[0] != opcode:
+            raise ValueError(f"raw ABI store mismatch for {name}")
+        print(f"request +{offset:#x} <- {name}")
 
     for name, cfstring, key_instruction, key_opcode, value_instruction, value_opcode, slot in OUTPUT_SLOTS:
         runtime_string, length = struct.unpack("<QQ", read(cfstring + 16, 16))
