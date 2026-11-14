@@ -139,8 +139,12 @@
     ]
   ],
   "all_handlers_match_prior_native_callback_trace": true,
+  "llc_registration_prefix_executed": false,
   "llc_module_handler_absent": true,
   "llc_lookup_status": 134139904,
+  "llc_handler_entered": false,
+  "llc_prefix_sites": [],
+  "cjson_hooks_installed": false,
   "boundary": {
     "kind": "unmodeled_class_query",
     "import": "_NSClassFromString",

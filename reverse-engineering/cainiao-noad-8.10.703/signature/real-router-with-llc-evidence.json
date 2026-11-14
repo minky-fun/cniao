@@ -1,0 +1,166 @@
+{
+  "binary_sha256": "d305a955a56094e30bc693249e455fdae9fd8ba04cc2ec66e573ca02bb0e5b61",
+  "scope": "isolated real core table and native secondary router prefix; no complete SDK initialization",
+  "core_table_installed_by_native_code": true,
+  "secondary_router_installed_from_real_core_table": true,
+  "native_registration_count": 22,
+  "native_registration_ids": [
+    [
+      2,
+      19,
+      2,
+      1
+    ],
+    [
+      2,
+      19,
+      7,
+      1
+    ],
+    [
+      2,
+      19,
+      8,
+      1
+    ],
+    [
+      2,
+      19,
+      1,
+      1
+    ],
+    [
+      2,
+      19,
+      3,
+      1
+    ],
+    [
+      2,
+      19,
+      4,
+      1
+    ],
+    [
+      2,
+      19,
+      5,
+      1
+    ],
+    [
+      2,
+      4,
+      1,
+      1
+    ],
+    [
+      2,
+      29,
+      1,
+      1
+    ],
+    [
+      2,
+      29,
+      2,
+      1
+    ],
+    [
+      2,
+      29,
+      3,
+      1
+    ],
+    [
+      2,
+      29,
+      4,
+      1
+    ],
+    [
+      2,
+      1,
+      1,
+      0
+    ],
+    [
+      2,
+      1,
+      8,
+      0
+    ],
+    [
+      2,
+      1,
+      9,
+      0
+    ],
+    [
+      2,
+      1,
+      10,
+      0
+    ],
+    [
+      2,
+      1,
+      13,
+      0
+    ],
+    [
+      2,
+      1,
+      17,
+      0
+    ],
+    [
+      2,
+      1,
+      18,
+      0
+    ],
+    [
+      2,
+      1,
+      19,
+      0
+    ],
+    [
+      2,
+      1,
+      20,
+      0
+    ],
+    [
+      2,
+      1,
+      25,
+      0
+    ]
+  ],
+  "all_handlers_match_prior_native_callback_trace": true,
+  "llc_registration_prefix_executed": true,
+  "llc_module_handler_absent": false,
+  "llc_lookup_status": 0,
+  "llc_handler_entered": true,
+  "llc_prefix_sites": [
+    "0x102ab4068",
+    "0x102a66ca8"
+  ],
+  "cjson_hooks_installed": true,
+  "boundary": {
+    "kind": "unmodeled_class_query",
+    "import": "_objc_getClass",
+    "native_pc": "0x1044317d8",
+    "return_address": "0x102a98b3c",
+    "class_name": "_dklasdm23jsdafImpl1"
+  },
+  "gate_flag_at_stop": 0,
+  "synthetic_dependencies": [
+    "zero time for srand48 seed",
+    "deterministic POSIX 48-bit random sequence"
+  ],
+  "signature_generated": false,
+  "private_values_exported": false,
+  "network_requests_sent": 0
+}
