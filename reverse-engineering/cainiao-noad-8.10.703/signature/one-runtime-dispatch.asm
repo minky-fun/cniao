@@ -37,3 +37,13 @@
 0x102b9bb7c mov w2, #2
 0x102b9bb80 mov x4, #0               ; fifth argument is zero
 0x102b9bb84 blr x8                   ; secondary callback receives ids (1,8,2), payload, zero
+0x102aa98d4 sub sp, sp, #0x30        ; real core table second callback
+0x102aa98e0 mov x5, x4               ; fifth argument becomes error pointer
+0x102aa98e4 mov x4, x3               ; fourth argument becomes handler payload
+0x102aa992c mov w3, #0               ; lookup uses flag zero
+0x102aa993c b #0x102aa973c          ; shared dispatch implementation
+0x102aa9890 mov x0, x20              ; payload passed to registered handler
+0x102aa9894 mov x1, x19              ; error pointer passed to handler
+0x102aa9898 blr x8
+0x102a88f9c stp x29, x30, [sp, #-0x10]! ; registered (1,8,2,0) handler
+0x102a88fac ldr x0, [x9, #0x6b8]    ; missing sync object in isolated probe

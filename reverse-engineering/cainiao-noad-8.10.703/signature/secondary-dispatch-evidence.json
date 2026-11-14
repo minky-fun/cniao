@@ -1,0 +1,39 @@
+{
+  "binary_sha256": "d305a955a56094e30bc693249e455fdae9fd8ba04cc2ec66e573ca02bb0e5b61",
+  "scope": "isolated real core callback dispatch with public zero payload; not Unified initialization",
+  "core_table_installed_by_native_code": true,
+  "registration": {
+    "ids": [
+      1,
+      8,
+      2,
+      0
+    ],
+    "handler": "0x102a88f9c",
+    "status": 0
+  },
+  "missing_registration": {
+    "callback_return": 0,
+    "error_code": 108029904,
+    "handler_entered": false
+  },
+  "registered_dispatch": {
+    "callback": "0x102aa98d4",
+    "callback_return": 0,
+    "error_code": 0,
+    "handler_entries": [
+      {
+        "payload_matches": true,
+        "error_slot_matches": true
+      }
+    ],
+    "handler_sync_object_present": false
+  },
+  "synthetic_dependencies": [
+    "zero time for srand48 seed",
+    "deterministic POSIX 48-bit random sequence"
+  ],
+  "signature_generated": false,
+  "private_values_exported": false,
+  "network_requests_sent": 0
+}
