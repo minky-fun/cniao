@@ -54,6 +54,21 @@
     "registration_callbacks_modeled": true,
     "pthread_attr_init_executed": false
   },
+  "bounded_thread_attribute_model": {
+    "synthetic_success_returns": 2,
+    "detach_state": 2,
+    "pthread_create_site": "0x104431c40",
+    "pthread_create_return": "0x102adc6d4",
+    "thread_handle_argument": "sp+0x10",
+    "attribute_argument": "sp+0x18",
+    "thread_entry": "0x102adc70c",
+    "thread_argument_nonzero": false,
+    "pthread_create_executed": false,
+    "reached_sites": [
+      "x17_from_input",
+      "runtime_byte_write"
+    ]
+  },
   "config_table_lookup_reached": false,
   "sdk_constructor_reached": false,
   "real_initialization_observed": false,

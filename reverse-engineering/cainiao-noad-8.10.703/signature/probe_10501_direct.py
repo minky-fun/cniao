@@ -33,6 +33,9 @@ class Direct10501Probe(ModuleProbe):
         self.arc4random_calls = 0
         self.capture_registrations = False
         self.registration_records = []
+        self.model_thread_attributes = False
+        self.thread_attribute_pointer = None
+        self.thread_attribute_calls = 0
         super().__init__(*args, **kwargs)
 
     def on_instruction(self, cpu, address, size, context):
@@ -43,6 +46,24 @@ class Direct10501Probe(ModuleProbe):
             self.arc4random_calls += 1
             cpu.reg_write(UC_ARM64_REG_X0, 0)
             cpu.reg_write(UC_ARM64_REG_PC, cpu.reg_read(UC_ARM64_REG_X30))
+            return
+        if self.model_thread_attributes and self.imports.get(address) in (
+                '_pthread_attr_init', '_pthread_attr_setdetachstate'):
+            name = self.imports[address]
+            pointer = cpu.reg_read(UC_ARM64_REG_X0)
+            return_address = cpu.reg_read(UC_ARM64_REG_X30)
+            if name == '_pthread_attr_init':
+                if (self.thread_attribute_calls != 0 or return_address != 0x102adc6b0
+                        or pointer != cpu.reg_read(UC_ARM64_REG_SP) + 0x18):
+                    raise RuntimeError('线程属性初始化超出固定调用模型')
+                self.thread_attribute_pointer = pointer
+            elif (self.thread_attribute_calls != 1 or return_address != 0x102adc6bc
+                  or pointer != self.thread_attribute_pointer
+                  or cpu.reg_read(UC_ARM64_REG_X1) != 2):
+                raise RuntimeError('线程分离属性超出固定调用模型')
+            self.thread_attribute_calls += 1
+            cpu.reg_write(UC_ARM64_REG_X0, 0)
+            cpu.reg_write(UC_ARM64_REG_PC, return_address)
             return
         if address == self.callback and self.capture_registrations:
             return_address = cpu.reg_read(UC_ARM64_REG_X30)
@@ -112,6 +133,27 @@ def inspect(sample):
             or continued.direct_sites != ['x17_from_input', 'runtime_byte_write']
             or continued.arc4random_calls != 1):
         raise RuntimeError('10501 注册模型的执行站点或注册清单发生变化')
+    # 第三个实例只为两个已核对的属性接口返回合成成功，在线程创建前停下。
+    thread_probe, _, _ = load_modules(data, probe_class=Direct10501Probe)
+    thread_config, thread_field, thread_value = (
+        thread_probe.heap + 0x3000, thread_probe.heap + 0x4000, thread_probe.heap + 0x5000)
+    thread_probe.cpu.mem_write(thread_config + 0x38, struct.pack('<Q', thread_field))
+    thread_probe.cpu.mem_write(thread_field, struct.pack('<QQ', thread_value, 5))
+    thread_probe.capture_registrations = True
+    thread_probe.model_thread_attributes = True
+    thread_probe.run(0x102ae93a8, (thread_config, 0), stop=0x104431c40)
+    thread_cpu = thread_probe.cpu
+    thread_stack = thread_cpu.reg_read(UC_ARM64_REG_SP)
+    thread_argument = thread_cpu.reg_read(UC_ARM64_REG_X3)
+    if (thread_probe.thread_attribute_calls != 2
+            or len(thread_probe.registration_records) != 36
+            or thread_cpu.reg_read(UC_ARM64_REG_X30) != 0x102adc6d4
+            or thread_cpu.reg_read(UC_ARM64_REG_X0) != thread_stack + 0x10
+            or thread_cpu.reg_read(UC_ARM64_REG_X1) != thread_probe.thread_attribute_pointer
+            or thread_cpu.reg_read(UC_ARM64_REG_X2) != 0x102adc70c
+            or thread_argument != 0
+            or thread_probe.direct_sites != ['x17_from_input', 'runtime_byte_write']):
+        raise RuntimeError('10501 线程创建调用形状或到达站点发生变化')
     return {
         'binary_sha256': EXPECTED_SHA256,
         'scope': 'direct synthetic 10501 handler call; not full Objective-C initialization',
@@ -135,6 +177,18 @@ def inspect(sample):
             'reached_sites': continued.direct_sites,
             'registration_callbacks_modeled': True,
             'pthread_attr_init_executed': False,
+        },
+        'bounded_thread_attribute_model': {
+            'synthetic_success_returns': 2,
+            'detach_state': 2,
+            'pthread_create_site': '0x104431c40',
+            'pthread_create_return': '0x102adc6d4',
+            'thread_handle_argument': 'sp+0x10',
+            'attribute_argument': 'sp+0x18',
+            'thread_entry': '0x102adc70c',
+            'thread_argument_nonzero': bool(thread_argument),
+            'pthread_create_executed': False,
+            'reached_sites': thread_probe.direct_sites,
         },
         'config_table_lookup_reached': False,
         'sdk_constructor_reached': False,
