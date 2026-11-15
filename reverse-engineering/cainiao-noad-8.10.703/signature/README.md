@@ -1117,6 +1117,8 @@ work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signat
 
 用 Xcode 的 `xcrun dyld_info -fixups` 复核固定 IPA 主程序：`__DATA,__objc_classrefs` 的 `0x1062b3550` 绑定目标是 `Foundation/_OBJC_CLASS_$_NSTextCheckingResult [weak-import]`，而非 NSString。`0x102ad9634` 和 `0x102b9abcc` 均读取该槽；前者随后调用 `stringWithFormat:`，后者随后调用 `stringWithUTF8String:`。这些静态事实与旧 Unified 探针把该槽强行写成“NSString 类”的模型冲突。探针现将变量明确命名为**合成字符串接收对象**，保留历史对照以便复核，但基于该覆盖而继续到达的 `One +play:`、统一安全处理器和后续停点**不能作为真实类绑定下可达的证据**。仍需查明真实运行时为何会触发这些调用或是否走到这些分支；现有离线结果不能推导可用签名。
 
+`probe_unified_boundary.py --without-synthetic-class-override` 保留离线主程序该槽未绑定状态，在相同合成请求下仍发出 `(2,23,1,0)`，随后于 `0x102b9abe8` 的 `stringWithUTF8String:` 消息**调用前**停止；此时尚未进入 `One +play:`，六个输出槽均为空。`unified-class-reference-contrast.json` 记录这条边界。它没有把真实 dyld 目标 `NSTextCheckingResult` 当作可执行的 Objective-C 类对象，也未证明设备运行时会执行这个分支。旧 Unified 证据中的后续 `One +play:` 路径现明确属于合成类引用对照，不能用于推断真实签名算法。
+
 同一探针确认 `0x102abb85c..0x102abb86c` 把公共分发器 `0x102ae03ac` 安装到 `0x1068f6788`。再以公开合成的条件槽 0/1 分别执行 `MainPlugin` 返回片段 `0x102a84fc8..0x102a85038`，其返回值分别为空指针和 `0x102ae03ac`。由此可知 `MainPlugin` 是管理器 `+0x28` 的**条件来源之一**，但真实条件值、插件加载顺序、其他插件返回值及真实管理器字段仍未观测。上述步骤更新于 `unified-wrapper-abi-evidence.json`，不能据此认定外层 Unified 路由或本地签名已可用。
 
 ## 真实 iPhone 初始化与签名路径证据（2026-11-11）

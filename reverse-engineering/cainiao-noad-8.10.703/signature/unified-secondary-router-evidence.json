@@ -1,6 +1,7 @@
 {
   "binary_sha256": "d305a955a56094e30bc693249e455fdae9fd8ba04cc2ec66e573ca02bb0e5b61",
   "scope": "native Unified dependency and raw-ABI synthetic execution boundary; not the Objective-C wrapper, portable signer, or server validation",
+  "synthetic_class_reference_override": true,
   "without_library": {
     "bizid": "lvm_unifiedsec",
     "source": "0x10669a7c8",

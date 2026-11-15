@@ -31,8 +31,8 @@ class UnifiedBoundaryProbe(SigningBoundaryProbe):
 
     execution_timeout_us = 40000000
 
-    def __init__(self, *args, **kwargs):
-        """建立 One 方法及反事实字符串接收对象，供有界路径对照。"""
+    def __init__(self, *args, synthetic_class_override=True, **kwargs):
+        """建立 One 方法，并按实验选项覆盖原始未绑定类引用。"""
         self.linked = {}
         self.linked_execution = None
         self.loader_environment_queries = []
@@ -40,8 +40,10 @@ class UnifiedBoundaryProbe(SigningBoundaryProbe):
         self.host_libc = ctypes.CDLL(None)
         super().__init__(*args, **kwargs)
         # 真实 dyld 绑定是 NSTextCheckingResult；这里的覆盖只用于历史有界对照。
-        self.synthetic_string_receiver = self.allocate(16)
-        self.cpu.mem_write(0x1062b3550, struct.pack('<Q', self.synthetic_string_receiver))
+        self.synthetic_class_override = synthetic_class_override
+        self.synthetic_string_receiver = self.allocate(16) if synthetic_class_override else None
+        if synthetic_class_override:
+            self.cpu.mem_write(0x1062b3550, struct.pack('<Q', self.synthetic_string_receiver))
         self.runtime_objects = set()
         self.one_class = self.image_classes.get(b'One')
         if self.one_class != 0x10643ecf8:
@@ -311,8 +313,9 @@ def load_module(probe, source, size, bizid):
     return engine, {'bizid': bizid, 'source': hex(source), 'container_bytes': size, 'bytecode_bytes': len(code), 'business_bindings': len(bindings), 'load_status': status}
 
 
-def inspect(sample, with_native_route=True, use_wua=0, env=0, with_secondary_router_prefix=False):
-    """先对照依赖加载，再执行指定标量与可选原生次级路由前缀。"""
+def inspect(sample, with_native_route=True, use_wua=0, env=0, with_secondary_router_prefix=False,
+            synthetic_class_override=True):
+    """对照依赖加载、指定标量、次级路由及可选的合成类引用。"""
     if use_wua not in (0, 1):
         raise ValueError('useWua 试验值只能是 0 或 1')
     if env not in (0, 1, 2):
@@ -331,7 +334,7 @@ def inspect(sample, with_native_route=True, use_wua=0, env=0, with_secondary_rou
 
     def create_probe(*args, **kwargs):
         """保留本轮探针以继续加载依赖，不保存 guest 内存到磁盘。"""
-        probe = probe_class(*args, scenario='baseline', **kwargs)
+        probe = probe_class(*args, scenario='baseline', synthetic_class_override=synthetic_class_override, **kwargs)
         created.append(probe)
         return probe
 
@@ -503,6 +506,7 @@ def inspect(sample, with_native_route=True, use_wua=0, env=0, with_secondary_rou
         return {
             'binary_sha256': EXPECTED_SHA256,
             'scope': 'native Unified dependency and raw-ABI synthetic execution boundary; not the Objective-C wrapper, portable signer, or server validation',
+            'synthetic_class_reference_override': synthetic_class_override,
             'without_library': missing, 'library': library, 'with_library': loaded,
             'native_route': {**route, 'enabled': with_native_route},
             'secondary_router_prefix': secondary_router_prefix,
@@ -555,8 +559,11 @@ def main():
     parser.add_argument('--use-wua', type=int, choices=(0, 1), default=0, help='仅比较合成 useWua=0/1 的离线边界')
     parser.add_argument('--env', type=int, choices=(0, 1, 2), default=0, help='仅比较合成 env=0/1/2 的离线边界')
     parser.add_argument('--with-secondary-router-prefix', action='store_true', help='先执行原生次级路由安装前缀，停在 LLC 模块登记边界')
+    parser.add_argument('--without-synthetic-class-override', action='store_true', help='保留类引用槽未绑定状态，观察首个 Objective-C 消息边界')
     args = parser.parse_args()
-    print(json.dumps(inspect(args.sample, not args.without_native_route, args.use_wua, args.env, args.with_secondary_router_prefix), ensure_ascii=False, indent=2))
+    print(json.dumps(inspect(args.sample, not args.without_native_route, args.use_wua, args.env,
+                             args.with_secondary_router_prefix, not args.without_synthetic_class_override),
+                     ensure_ascii=False, indent=2))
 
 
 if __name__ == '__main__':
