@@ -5,7 +5,8 @@ import struct
 
 from unicorn.arm64_const import (UC_ARM64_REG_PC, UC_ARM64_REG_X0, UC_ARM64_REG_X1,
                                  UC_ARM64_REG_X2, UC_ARM64_REG_X3, UC_ARM64_REG_X4,
-                                 UC_ARM64_REG_X8, UC_ARM64_REG_X24, UC_ARM64_REG_X30)
+                                 UC_ARM64_REG_X8, UC_ARM64_REG_X24, UC_ARM64_REG_X30,
+                                 UC_ARM64_REG_SP)
 
 from probe_native import ARGUMENT_REGISTERS, EXPECTED_SHA256, NativeProbe, read_binary
 from probe_vm import ModuleProbe, load_modules
@@ -97,8 +98,13 @@ def inspect(sample):
     continued.capture_registrations = True
     continued.run(0x102ae93a8, (continued_config, 0),
                   stop=0x104431b8c)
+    attr_pointer = continued.cpu.reg_read(UC_ARM64_REG_X0)
+    attr_return = continued.cpu.reg_read(UC_ARM64_REG_X30)
+    attr_stack = continued.cpu.reg_read(UC_ARM64_REG_SP)
     if (len(continued.registration_records) != 36
             or continued.imports.get(0x104431b8c) != '_pthread_attr_init'
+            or attr_return != 0x102adc6b0
+            or attr_pointer != attr_stack + 0x18
             or set(record['return_address'] for record in continued.registration_records) !=
             set(hex(address) for address in REGISTRATION_RETURNS)
             or continued.registration_records[0]['command'] != (1, 1, 1, 0)
@@ -124,6 +130,8 @@ def inspect(sample):
             'first_command': continued.registration_records[0]['command'],
             'last_command': continued.registration_records[-1]['command'],
             'next_boundary': '_pthread_attr_init',
+            'pthread_attr_argument': 'sp+0x18',
+            'pthread_attr_call_return': hex(attr_return),
             'reached_sites': continued.direct_sites,
             'registration_callbacks_modeled': True,
             'pthread_attr_init_executed': False,

@@ -45,6 +45,8 @@
       0
     ],
     "next_boundary": "_pthread_attr_init",
+    "pthread_attr_argument": "sp+0x18",
+    "pthread_attr_call_return": "0x102adc6b0",
     "reached_sites": [
       "x17_from_input",
       "runtime_byte_write"
