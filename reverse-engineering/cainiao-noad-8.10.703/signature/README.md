@@ -1111,6 +1111,8 @@ work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signat
 
 第三个独立实例严格核对上述属性地址及返回点，只让 `_pthread_attr_init` 与紧接着的 `_pthread_attr_setdetachstate` 各返回一次合成成功。后者接收同一属性地址和数值 2；iPhone SDK 头文件将 2 定义为 `PTHREAD_CREATE_DETACHED`。原生执行随后到达 `_pthread_create` 导入 `0x104431c40`，调用返回点 `0x102adc6d4`；线程句柄位于 `sp+0x10`，属性仍为 `sp+0x18`，线程入口为 `0x102adc70c`，线程参数为空。探针在创建线程前停止，既未构造真实 pthread 属性对象，也未运行工作线程。配置表读取和 SDK 构造器仍未到达；下一步需沿该线程入口核对任务与主线程的先后关系。更新后的脱敏证据仍见 `10501-direct-evidence.json`。
 
+随后只在同一隔离实例中**直接调用**线程入口 `0x102adc70c`，对固定的 `sleep(5)` 返回一次合成成功，并在第一个 Objective-C 消息调用前停下。线程先进入 `0x102ad96e0`，于 `0x102ad9654` 调用 `stringWithFormat:`，返回点 `0x102ad9658`。该类引用槽 `0x1062b3550` 在未完成 dyld/Objective-C 绑定的离线主程序中为空；现有 Unified 探针已将其识别为 NSString 类引用。这里的空接收对象是**离线绑定缺口**，不能解释为真实 iPhone 上传入 nil。未执行消息、未模拟字符串结果，也未证明该工作函数会填充配置表。证据已写入同一文件的 `isolated_worker_entry`。
+
 同一探针确认 `0x102abb85c..0x102abb86c` 把公共分发器 `0x102ae03ac` 安装到 `0x1068f6788`。再以公开合成的条件槽 0/1 分别执行 `MainPlugin` 返回片段 `0x102a84fc8..0x102a85038`，其返回值分别为空指针和 `0x102ae03ac`。由此可知 `MainPlugin` 是管理器 `+0x28` 的**条件来源之一**，但真实条件值、插件加载顺序、其他插件返回值及真实管理器字段仍未观测。上述步骤更新于 `unified-wrapper-abi-evidence.json`，不能据此认定外层 Unified 路由或本地签名已可用。
 
 ## 真实 iPhone 初始化与签名路径证据（2026-11-11）

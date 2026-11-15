@@ -69,6 +69,18 @@
       "runtime_byte_write"
     ]
   },
+  "isolated_worker_entry": {
+    "entry": "0x102adc70c",
+    "sleep_seconds": 5,
+    "sleep_return_modeled": true,
+    "first_function": "0x102ad96e0",
+    "boundary": "_objc_msgSend",
+    "call_return": "0x102ad9658",
+    "selector": "stringWithFormat:",
+    "receiver_present_in_unbound_image": false,
+    "nsstring_class_reference_bound": false,
+    "objc_message_executed": false
+  },
   "config_table_lookup_reached": false,
   "sdk_constructor_reached": false,
   "real_initialization_observed": false,

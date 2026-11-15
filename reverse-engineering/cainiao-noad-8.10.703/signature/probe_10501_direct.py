@@ -36,12 +36,23 @@ class Direct10501Probe(ModuleProbe):
         self.model_thread_attributes = False
         self.thread_attribute_pointer = None
         self.thread_attribute_calls = 0
+        self.model_worker_sleep = False
+        self.worker_entries = []
         super().__init__(*args, **kwargs)
 
     def on_instruction(self, cpu, address, size, context):
         """记录固定站点，并有界处理随机数导入与已核对的注册回调。"""
         if address in SITES:
             self.direct_sites.append(SITES[address])
+        if self.model_worker_sleep and address in (0x102ad96e0, 0x102ada494, 0x102adba34):
+            self.worker_entries.append(hex(address))
+        if self.model_worker_sleep and self.imports.get(address) == '_sleep':
+            if (cpu.reg_read(UC_ARM64_REG_X0) != 5
+                    or cpu.reg_read(UC_ARM64_REG_X30) != 0x102adc778):
+                raise RuntimeError('工作线程休眠调用超出固定模型')
+            cpu.reg_write(UC_ARM64_REG_X0, 0)
+            cpu.reg_write(UC_ARM64_REG_PC, cpu.reg_read(UC_ARM64_REG_X30))
+            return
         if self.imports.get(address) == '_arc4random':
             self.arc4random_calls += 1
             cpu.reg_write(UC_ARM64_REG_X0, 0)
@@ -154,6 +165,18 @@ def inspect(sample):
             or thread_argument != 0
             or thread_probe.direct_sites != ['x17_from_input', 'runtime_byte_write']):
         raise RuntimeError('10501 线程创建调用形状或到达站点发生变化')
+    # 不创建线程；仅隔离调用已核对的入口，休眠返回后停在首个 Objective-C 消息前。
+    thread_probe.model_worker_sleep = True
+    thread_probe.run(0x102adc70c, (0,), stop=0x104431844)
+    worker_cpu = thread_probe.cpu
+    selector = thread_probe.cstring(worker_cpu.reg_read(UC_ARM64_REG_X1))
+    class_reference = struct.unpack('<Q', worker_cpu.mem_read(0x1062b3550, 8))[0]
+    if (worker_cpu.reg_read(UC_ARM64_REG_X30) != 0x102ad9658
+            or worker_cpu.reg_read(UC_ARM64_REG_X0) != 0
+            or selector != b'stringWithFormat:'
+            or class_reference != 0
+            or thread_probe.worker_entries != ['0x102ad96e0']):
+        raise RuntimeError('10501 工作入口的首个消息边界发生变化')
     return {
         'binary_sha256': EXPECTED_SHA256,
         'scope': 'direct synthetic 10501 handler call; not full Objective-C initialization',
@@ -189,6 +212,18 @@ def inspect(sample):
             'thread_argument_nonzero': bool(thread_argument),
             'pthread_create_executed': False,
             'reached_sites': thread_probe.direct_sites,
+        },
+        'isolated_worker_entry': {
+            'entry': '0x102adc70c',
+            'sleep_seconds': 5,
+            'sleep_return_modeled': True,
+            'first_function': '0x102ad96e0',
+            'boundary': '_objc_msgSend',
+            'call_return': '0x102ad9658',
+            'selector': 'stringWithFormat:',
+            'receiver_present_in_unbound_image': False,
+            'nsstring_class_reference_bound': False,
+            'objc_message_executed': False,
         },
         'config_table_lookup_reached': False,
         'sdk_constructor_reached': False,
