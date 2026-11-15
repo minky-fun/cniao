@@ -7,7 +7,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from unicorn import UcError
-from unicorn.arm64_const import UC_ARM64_REG_D0, UC_ARM64_REG_PC, UC_ARM64_REG_SP, UC_ARM64_REG_X20, UC_ARM64_REG_X30
+from unicorn.arm64_const import UC_ARM64_REG_D0, UC_ARM64_REG_PC, UC_ARM64_REG_SP, UC_ARM64_REG_X8, UC_ARM64_REG_X9, UC_ARM64_REG_X19, UC_ARM64_REG_X20, UC_ARM64_REG_X30
 
 import probe_sds_slice as slice_probe
 from guest_empty_state import STATE_ROOT
@@ -48,6 +48,16 @@ class LLCInitProbe(RouterInitProbe):
         self.synthetic_state_stat_calls = 0
         self.null_stat_calls = 0
         self.null_mkdir_calls = 0
+        self.task_path_trace = {'lookup_input_is_llc_module': None, 'lookup_record_present': None,
+                                'zero_output_writes': [], 'numbers_after_lookup': None,
+                                'path_builder_numbers': None, 'metadata_dispatch_ids': [],
+                                'metadata_dispatch_result_present': [],
+                                'bridge_lookup_source_present': [], 'command_lookup_arguments_present': [],
+                                'source_lookup_dispatch_ids': [], 'source_lookup_result_present': [],
+                                'primary_path_present': None, 'path_check_result': None,
+                                'secondary_lookup_result_present': None, 'task_object_path_present': None,
+                                'task_object_numbers': None, 'final_task_path_present': None,
+                                'path_object_result_present': None}
         self.synthetic_state_stat_hits = 0
         self.synthetic_state_mkdir_calls = 0
         self.synthetic_state_path = None
@@ -95,6 +105,47 @@ class LLCInitProbe(RouterInitProbe):
         name = self.imports.get(address)
         return_address = cpu.reg_read(UC_ARM64_REG_X30)
         a, b, c = (cpu.reg_read(register) for register in ARGUMENT_REGISTERS[:3])
+        if address == 0x102a98e30:
+            self.task_path_trace['lookup_input_is_llc_module'] = bool(a) and self.cstring(a) == b'lvm_llc_core'
+        elif address in (0x102a98f9c, 0x102a98fb8, 0x102a98fd0):
+            self.task_path_trace['bridge_lookup_source_present'].append(a != 0)
+        elif address == 0x102aa434c:
+            self.task_path_trace['command_lookup_arguments_present'].append([
+                cpu.reg_read(UC_ARM64_REG_X9) != 0, cpu.reg_read(UC_ARM64_REG_X8) != 0])
+        elif address == 0x102aa43cc:
+            self.task_path_trace['source_lookup_dispatch_ids'].append(
+                [cpu.reg_read(register) for register in ARGUMENT_REGISTERS[:4]])
+        elif address == 0x102aa43d0:
+            self.task_path_trace['source_lookup_result_present'].append(a != 0)
+        elif address == 0x102a99080:
+            self.task_path_trace['metadata_dispatch_ids'].append(
+                [cpu.reg_read(register) for register in ARGUMENT_REGISTERS[:4]])
+        elif address == 0x102a99084:
+            self.task_path_trace['metadata_dispatch_result_present'].append(a != 0)
+        elif address == 0x102a99174:
+            self.task_path_trace['lookup_record_present'] = a != 0
+        elif address in (0x102a99200, 0x102a99208):
+            self.task_path_trace['zero_output_writes'].append(hex(address))
+        elif address == 0x102a66f34:
+            stack_pointer = cpu.reg_read(UC_ARM64_REG_SP)
+            self.task_path_trace['numbers_after_lookup'] = list(struct.unpack('<II', cpu.mem_read(stack_pointer + 0x18, 8)))
+        elif address == 0x102a66f80:
+            self.task_path_trace['primary_path_present'] = a != 0
+        elif address == 0x102a66f90:
+            self.task_path_trace['path_check_result'] = a if a <= 3 else None
+        elif address == 0x102a66fa4:
+            self.task_path_trace['secondary_lookup_result_present'] = a != 0
+        elif address == 0x102a66b34:
+            task = cpu.reg_read(UC_ARM64_REG_X19)
+            path_pointer, first, second = struct.unpack('<QQQ', cpu.mem_read(task, 24))
+            self.task_path_trace['task_object_path_present'] = path_pointer != 0
+            self.task_path_trace['task_object_numbers'] = [first, second]
+        elif address == 0x102a66b54:
+            self.task_path_trace['final_task_path_present'] = a != 0
+        elif address == 0x102aafa64:
+            self.task_path_trace['path_object_result_present'] = a != 0
+        elif address == 0x102ab22e4 and self.task_path_trace['numbers_after_lookup'] is not None:
+            self.task_path_trace['path_builder_numbers'] = [b, c]
         if address == self.callback + 0x200:
             route = self.module_routes.get((2, 6, 22, 0))
             if route and self.route_frames and self.route_frames[-1]['module'] == 'lvm_llc_core':
@@ -426,9 +477,15 @@ class LLCInitProbe(RouterInitProbe):
 class RealCoreLLCInitProbe(LLCInitProbe, CoreRegistryProbe):
     """复用 LLC 有界依赖模型，并让核心表安装运行已验证的 POSIX 48 位随机序列。"""
 
+    execution_timeout_us = 60000000
 
-def inspect(sample, real_core_table=False):
-    """先准备签名/SDS 与 cJSON 钩子，再对照合成或真实核心表的 LLC 路由。"""
+
+def inspect(sample, real_core_table=False, with_crypto_route=False, with_path_route=False):
+    """先准备签名/SDS，再对照真实核心表与可选的原生路由登记。"""
+    if with_crypto_route and not real_core_table:
+        raise ValueError('原生加密路由对照必须启用真实核心表')
+    if with_path_route and not with_crypto_route:
+        raise ValueError('路径对象路由对照必须先启用加密路由')
     data = read_binary(sample)
     with ZipFile(sample) as archive:
         resource = archive.read('Payload/Cainiao4iPhone.app/yw_1222.jpg')
@@ -510,6 +567,20 @@ def inspect(sample, real_core_table=False):
             lookup = probe.run(0x102aa937c, (root, 1, 34, 13, 0, output))
             if lookup != 0 or struct.unpack('<Q', probe.cpu.mem_read(output, 8))[0] != HANDLER_LLC:
                 raise RuntimeError('真实核心表未登记 LLC 处理器')
+            if with_crypto_route:
+                probe.cpu.reg_write(UC_ARM64_REG_X8, callbacks[0])
+                probe.run(0x102abc724, stop=0x102abc740)
+                probe.cpu.mem_write(output, bytes(8))
+                crypto_lookup = probe.run(0x102aa937c, (root, 1, 2, 1, 0, output))
+                if crypto_lookup != 0 or struct.unpack('<Q', probe.cpu.mem_read(output, 8))[0] != 0x102abc330:
+                    raise RuntimeError('原生加密路由登记未落入真实核心表')
+            if with_path_route:
+                probe.cpu.reg_write(UC_ARM64_REG_X8, callbacks[0])
+                probe.run(0x102aec170, stop=0x102aec18c)
+                probe.cpu.mem_write(output, bytes(8))
+                path_lookup = probe.run(0x102aa937c, (root, 1, 1, 8, 0, output))
+                if path_lookup != 0 or struct.unpack('<Q', probe.cpu.mem_read(output, 8))[0] != HANDLER_PATH_OBJECT:
+                    raise RuntimeError('原生路径对象路由登记未落入真实核心表')
         probe.observed_commands.clear()
         prior_module_calls = len(probe.completed_module_calls)
         boundary = None
@@ -556,12 +627,15 @@ def inspect(sample, real_core_table=False):
             'scope': 'bounded native Unified init continuation into real lvm_llc_core registration',
             'entry': '0x102b9803c',
             'real_core_table': real_core_table,
+            'native_crypto_registration_prefix_executed': with_crypto_route,
+            'native_path_registration_prefix_executed': with_path_route,
             'llc_handler': hex(HANDLER_LLC),
             'path_object_handler': hex(HANDLER_PATH_OBJECT),
             'sdk_context_global_linked_from_slice': True,
             'synthetic_state_stat_calls': probe.synthetic_state_stat_calls,
             'null_stat_calls': probe.null_stat_calls,
             'null_mkdir_calls': probe.null_mkdir_calls,
+            'task_path_trace': probe.task_path_trace,
             'synthetic_state_stat_hits': probe.synthetic_state_stat_hits,
             'synthetic_state_mkdir_calls': probe.synthetic_state_mkdir_calls,
             'unmodeled_stat_shape': probe.unmodeled_stat_shape,
@@ -615,8 +689,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('sample')
     parser.add_argument('--real-core-table', action='store_true', help='用原生核心表和登记片段替代合成注册回调')
+    parser.add_argument('--with-crypto-route', action='store_true', help='追加已定位的 (1,2,1,0) 原生登记片段')
+    parser.add_argument('--with-path-route', action='store_true', help='追加已定位的 (1,1,8,0) 原生登记片段')
     args = parser.parse_args()
-    print(json.dumps(inspect(args.sample, args.real_core_table), ensure_ascii=False, indent=2))
+    print(json.dumps(inspect(args.sample, args.real_core_table, args.with_crypto_route, args.with_path_route), ensure_ascii=False, indent=2))
 
 
 if __name__ == '__main__':

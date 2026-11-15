@@ -1,0 +1,296 @@
+{
+  "binary_sha256": "d305a955a56094e30bc693249e455fdae9fd8ba04cc2ec66e573ca02bb0e5b61",
+  "scope": "bounded native Unified init continuation into real lvm_llc_core registration",
+  "entry": "0x102b9803c",
+  "real_core_table": true,
+  "native_crypto_registration_prefix_executed": true,
+  "native_path_registration_prefix_executed": true,
+  "llc_handler": "0x102ab4068",
+  "path_object_handler": "0x102aed450",
+  "sdk_context_global_linked_from_slice": true,
+  "synthetic_state_stat_calls": 8,
+  "null_stat_calls": 0,
+  "null_mkdir_calls": 0,
+  "task_path_trace": {
+    "lookup_input_is_llc_module": true,
+    "lookup_record_present": true,
+    "zero_output_writes": [],
+    "numbers_after_lookup": [
+      16,
+      53
+    ],
+    "path_builder_numbers": [
+      53,
+      16
+    ],
+    "metadata_dispatch_ids": [
+      [
+        1,
+        2,
+        1,
+        0
+      ],
+      [
+        1,
+        2,
+        1,
+        0
+      ],
+      [
+        1,
+        2,
+        1,
+        0
+      ]
+    ],
+    "metadata_dispatch_result_present": [
+      true,
+      true,
+      true
+    ],
+    "bridge_lookup_source_present": [
+      true,
+      true,
+      true
+    ],
+    "command_lookup_arguments_present": [
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ]
+    ],
+    "source_lookup_dispatch_ids": [
+      [
+        1,
+        2,
+        1,
+        0
+      ],
+      [
+        1,
+        2,
+        1,
+        0
+      ],
+      [
+        1,
+        2,
+        1,
+        0
+      ]
+    ],
+    "source_lookup_result_present": [
+      true,
+      true,
+      true
+    ],
+    "primary_path_present": null,
+    "path_check_result": null,
+    "secondary_lookup_result_present": null,
+    "task_object_path_present": true,
+    "task_object_numbers": [
+      53,
+      16
+    ],
+    "final_task_path_present": true,
+    "path_object_result_present": true
+  },
+  "synthetic_state_stat_hits": 4,
+  "synthetic_state_mkdir_calls": 6,
+  "unmodeled_stat_shape": null,
+  "llc_handler_entered": true,
+  "llc_handler_returned": false,
+  "llc_handler_chain_reached": "descriptor callback 0x102bac1d8 -> registrar 0x102a66ca8 -> cJSON metadata parse",
+  "registrations": [],
+  "cjson_hooks": {
+    "installer": "0x102ac6f94",
+    "installer_executed_with_null": true,
+    "installer_status": 0,
+    "default_slots": {
+      "alloc": "0x1053bc078",
+      "free": "0x1053bb838"
+    },
+    "default_bind_symbols": [
+      "_malloc",
+      "_free"
+    ],
+    "runtime_slots_match_defaults": true,
+    "app_internal_call_site_of_installer": "not yet identified"
+  },
+  "bridge": {
+    "selector": "ksdjk23dskm:",
+    "classes": [
+      {
+        "name": "_dklasdm23jsdafImpl1",
+        "class_address": "0x10643e488",
+        "implementation": "0x102aefeb8"
+      },
+      {
+        "name": "_dklasdm23jsdafImpl2",
+        "class_address": "0x10643f158",
+        "implementation": "0x102b9a718"
+      },
+      {
+        "name": "_dklasdm23jsdafImpl7",
+        "class_address": "0x10643e618",
+        "implementation": "0x102b4340c"
+      }
+    ],
+    "implementations_executed_natively": true,
+    "returned_opaque_value_not_exported": true
+  },
+  "execution_boundary": {
+    "kind": "unmapped_memory",
+    "error": "Invalid memory read (UC_ERR_READ_UNMAPPED)",
+    "pc": "0x102a64688",
+    "fault": {
+      "native_pc": "0x102a64688",
+      "address": "0x8",
+      "bytes": 4
+    },
+    "return_address": "0x102a64680",
+    "registers": [
+      "0x21079e0b0",
+      "0x7000fe698",
+      "0x1068f8348",
+      "0x104822ff5"
+    ]
+  },
+  "last_vm_status": null,
+  "last_vm_diagnostic": null,
+  "independent_module_load_status": {
+    "lvm_minilibc": 0,
+    "lvm_llc_core": 0
+  },
+  "module_routes": [
+    [
+      1,
+      6,
+      36,
+      0
+    ],
+    [
+      1,
+      6,
+      22,
+      0
+    ],
+    [
+      1,
+      6,
+      26,
+      0
+    ],
+    [
+      1,
+      6,
+      18,
+      0
+    ],
+    [
+      1,
+      6,
+      1,
+      0
+    ],
+    [
+      1,
+      6,
+      23,
+      0
+    ],
+    [
+      1,
+      6,
+      21,
+      0
+    ],
+    [
+      1,
+      6,
+      19,
+      0
+    ],
+    [
+      1,
+      6,
+      20,
+      0
+    ],
+    [
+      2,
+      6,
+      22,
+      0
+    ]
+  ],
+  "native_routes": [
+    [
+      1,
+      1,
+      3,
+      0
+    ],
+    [
+      1,
+      9,
+      2,
+      0
+    ],
+    [
+      1,
+      2,
+      1,
+      0
+    ],
+    [
+      1,
+      14,
+      5,
+      0
+    ],
+    [
+      1,
+      35,
+      1,
+      0
+    ],
+    [
+      1,
+      34,
+      13,
+      0
+    ],
+    [
+      1,
+      1,
+      8,
+      0
+    ],
+    [
+      1,
+      36,
+      1,
+      0
+    ]
+  ],
+  "observed_commands": [],
+  "gate_flag_at_stop": 0,
+  "router_slot_at_stop": "0x21079a8b0",
+  "completed_module_calls": 73,
+  "module_calls_during_router_init": 0,
+  "llc_registration_complete": false,
+  "sdk_initialization_complete": false,
+  "security_factors_generated": false,
+  "signature_generated": false,
+  "network_requests_sent": 0,
+  "private_values_exported": false
+}
