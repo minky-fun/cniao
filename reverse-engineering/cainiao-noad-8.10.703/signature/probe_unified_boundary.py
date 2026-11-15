@@ -32,15 +32,16 @@ class UnifiedBoundaryProbe(SigningBoundaryProbe):
     execution_timeout_us = 40000000
 
     def __init__(self, *args, **kwargs):
-        """建立已验证的 One 类方法和 NSString 类引用，不加载宿主对象。"""
+        """建立 One 方法及反事实字符串接收对象，供有界路径对照。"""
         self.linked = {}
         self.linked_execution = None
         self.loader_environment_queries = []
         self.extra_imports = Counter()
         self.host_libc = ctypes.CDLL(None)
         super().__init__(*args, **kwargs)
-        self.nsstring_class = self.allocate(16)
-        self.cpu.mem_write(0x1062b3550, struct.pack('<Q', self.nsstring_class))
+        # 真实 dyld 绑定是 NSTextCheckingResult；这里的覆盖只用于历史有界对照。
+        self.synthetic_string_receiver = self.allocate(16)
+        self.cpu.mem_write(0x1062b3550, struct.pack('<Q', self.synthetic_string_receiver))
         self.runtime_objects = set()
         self.one_class = self.image_classes.get(b'One')
         if self.one_class != 0x10643ecf8:
@@ -178,10 +179,10 @@ class UnifiedBoundaryProbe(SigningBoundaryProbe):
             a, b, c = (cpu.reg_read(register) for register in ARGUMENT_REGISTERS[:3])
             return_address = cpu.reg_read(UC_ARM64_REG_X30)
             result = None
-            if name == '_objc_msgSend' and a == self.nsstring_class and return_address in (0x102b9abe8, 0x102b9ac1c) and self.cstring(b) == b'stringWithUTF8String:':
+            if name == '_objc_msgSend' and a == self.synthetic_string_receiver and return_address in (0x102b9abe8, 0x102b9ac1c) and self.cstring(b) == b'stringWithUTF8String:':
                 raw = self.cstring(c)
                 if (return_address, raw) not in ((0x102b9abe8, b'One'), (0x102b9ac1c, b'play:')):
-                    raise RuntimeError('NSString 输入超出原生常量')
+                    raise RuntimeError('合成字符串接收对象的输入超出原生常量')
                 result = self.allocate(32)
                 cpu.mem_write(result + 16, struct.pack('<QQ', c, len(raw)))
                 self.runtime_objects.add(result)

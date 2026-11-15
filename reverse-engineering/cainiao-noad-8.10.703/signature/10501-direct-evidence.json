@@ -78,7 +78,7 @@
     "call_return": "0x102ad9658",
     "selector": "stringWithFormat:",
     "receiver_present_in_unbound_image": false,
-    "nsstring_class_reference_bound": false,
+    "class_reference_bound_in_isolated_image": false,
     "objc_message_executed": false
   },
   "config_table_lookup_reached": false,

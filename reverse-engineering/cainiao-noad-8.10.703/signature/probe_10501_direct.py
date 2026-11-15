@@ -222,7 +222,7 @@ def inspect(sample):
             'call_return': '0x102ad9658',
             'selector': 'stringWithFormat:',
             'receiver_present_in_unbound_image': False,
-            'nsstring_class_reference_bound': False,
+            'class_reference_bound_in_isolated_image': False,
             'objc_message_executed': False,
         },
         'config_table_lookup_reached': False,

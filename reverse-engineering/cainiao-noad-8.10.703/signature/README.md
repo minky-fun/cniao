@@ -833,7 +833,7 @@ work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signat
 
 Unified 原始 ABI 探针使用已核对包装器偏移的 **216 字节请求、6 个输出槽、22 槽 INPUT**，useWua 为 0，可选内容显式为空；**未验证完整 Objective-C 包装器与该合成结构的等价性**。首次执行请求 `(2,23,1,0)`。独立执行注册片段核对了注册点 **0x102ba9980 → 处理器 0x102ba9304**；本轮再运行同一注册函数到 `0x102ba9bc4`，核对其 15 个 `(2,23,*,0)` 处理器及它对 `0x1068fdff0` 的分发指针安装。注册回调表仍是隔离合成对象，不能等同于完整 SDK 初始化。
 
-主程序类表中的 `One` 类地址为 **0x10643ecf8**，元类 `+play:` 实现为 **0x102b8632c**。该方法通过静态指针 `0x1066a3300 → 0x102b878e4` 分发；有界 Objective-C 模型仅处理已核对的 `NSString stringWithUTF8String:`、`NSClassFromString("One")`、`NSSelectorFromString("play:")`、`respondsToSelector:`、`methodForSelector:` 和这些合成对象的 ARC 调用。实际执行已进入 `One +play:`，并调用注册项 `(2,23,18,0) → 0x102ba96b0`。该处理器读取 `0x1069c15b8` 的单字节标志；离线切片中为 **0**。静态写入点位于同一初始化函数的 `0x102ba9de8`，在当前探针停止注册的地址之后。不能通过把标志硬置 1 来宣称初始化完成。
+主程序类表中的 `One` 类地址为 **0x10643ecf8**，元类 `+play:` 实现为 **0x102b8632c**。该方法通过静态指针 `0x1066a3300 → 0x102b878e4` 分发。原探针为继续有界对照，将 `0x1062b3550` 写成合成字符串类接收对象，并处理 `stringWithUTF8String:`、`NSClassFromString("One")`、`NSSelectorFromString("play:")` 等固定消息；此覆盖**不等于真实 dyld 绑定**，详见下文修正。因此进入 `One +play:` 并调用 `(2,23,18,0) → 0x102ba96b0` 只在该反事实接收对象模型内成立。该处理器读取 `0x1069c15b8` 的单字节标志；模型中为 **0**。静态写入点位于同一初始化函数的 `0x102ba9de8`，在当前探针停止注册的地址之后。不能通过把标志硬置 1 来宣称初始化完成。
 
 上述零标志令 `One +play:` 返回失败，随后真实错误路径在 `0x102b9bb6c` 从尚为 0 的 `0x1068fe200` 读取 `+8`，触发对地址 `0x8` 的未映射读取。六个输出槽仍为空，错误槽 0 只是中间状态，**不是安全因子生成成功**。监控副作用仍按既有切片明确省略，锁/TLS、空状态目录与有限对象模型仍是研究环境；单次执行上限 40 秒、5000 万条指令。下一步需复原标志写入之前的实际初始化调用及第二分发器，不能仅补一个返回值。
 
@@ -1111,7 +1111,11 @@ work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signat
 
 第三个独立实例严格核对上述属性地址及返回点，只让 `_pthread_attr_init` 与紧接着的 `_pthread_attr_setdetachstate` 各返回一次合成成功。后者接收同一属性地址和数值 2；iPhone SDK 头文件将 2 定义为 `PTHREAD_CREATE_DETACHED`。原生执行随后到达 `_pthread_create` 导入 `0x104431c40`，调用返回点 `0x102adc6d4`；线程句柄位于 `sp+0x10`，属性仍为 `sp+0x18`，线程入口为 `0x102adc70c`，线程参数为空。探针在创建线程前停止，既未构造真实 pthread 属性对象，也未运行工作线程。配置表读取和 SDK 构造器仍未到达；下一步需沿该线程入口核对任务与主线程的先后关系。更新后的脱敏证据仍见 `10501-direct-evidence.json`。
 
-随后只在同一隔离实例中**直接调用**线程入口 `0x102adc70c`，对固定的 `sleep(5)` 返回一次合成成功，并在第一个 Objective-C 消息调用前停下。线程先进入 `0x102ad96e0`，于 `0x102ad9654` 调用 `stringWithFormat:`，返回点 `0x102ad9658`。该类引用槽 `0x1062b3550` 在未完成 dyld/Objective-C 绑定的离线主程序中为空；现有 Unified 探针已将其识别为 NSString 类引用。这里的空接收对象是**离线绑定缺口**，不能解释为真实 iPhone 上传入 nil。未执行消息、未模拟字符串结果，也未证明该工作函数会填充配置表。证据已写入同一文件的 `isolated_worker_entry`。
+随后只在同一隔离实例中**直接调用**线程入口 `0x102adc70c`，对固定的 `sleep(5)` 返回一次合成成功，并在第一个 Objective-C 消息调用前停下。线程先进入 `0x102ad96e0`，于 `0x102ad9654` 调用 `stringWithFormat:`，返回点 `0x102ad9658`。该类引用槽 `0x1062b3550` 在未完成 dyld/Objective-C 绑定的离线主程序中为空；不能据此推断真实 iPhone 上的接收对象。未执行消息、未模拟字符串结果，也未证明该工作函数会填充配置表。证据已写入同一文件的 `isolated_worker_entry`。
+
+### 类引用绑定的修正
+
+用 Xcode 的 `xcrun dyld_info -fixups` 复核固定 IPA 主程序：`__DATA,__objc_classrefs` 的 `0x1062b3550` 绑定目标是 `Foundation/_OBJC_CLASS_$_NSTextCheckingResult [weak-import]`，而非 NSString。`0x102ad9634` 和 `0x102b9abcc` 均读取该槽；前者随后调用 `stringWithFormat:`，后者随后调用 `stringWithUTF8String:`。这些静态事实与旧 Unified 探针把该槽强行写成“NSString 类”的模型冲突。探针现将变量明确命名为**合成字符串接收对象**，保留历史对照以便复核，但基于该覆盖而继续到达的 `One +play:`、统一安全处理器和后续停点**不能作为真实类绑定下可达的证据**。仍需查明真实运行时为何会触发这些调用或是否走到这些分支；现有离线结果不能推导可用签名。
 
 同一探针确认 `0x102abb85c..0x102abb86c` 把公共分发器 `0x102ae03ac` 安装到 `0x1068f6788`。再以公开合成的条件槽 0/1 分别执行 `MainPlugin` 返回片段 `0x102a84fc8..0x102a85038`，其返回值分别为空指针和 `0x102ae03ac`。由此可知 `MainPlugin` 是管理器 `+0x28` 的**条件来源之一**，但真实条件值、插件加载顺序、其他插件返回值及真实管理器字段仍未观测。上述步骤更新于 `unified-wrapper-abi-evidence.json`，不能据此认定外层 Unified 路由或本地签名已可用。
 
