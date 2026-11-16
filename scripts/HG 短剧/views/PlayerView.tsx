@@ -180,8 +180,7 @@ export function PlayerView({
 
         setData(prev => (prev ? applyOfflineSource(prev, vid, url, meta) : prev))
 
-        if (videoController) setVideoSize(meta?.width && meta?.height && meta.width > 0 && meta.height > 0
-          ? { width: meta.width, height: meta.height } : null)
+        if (videoController) setVideoSize(null)
         setCurrentVid(vid)
         setSource(url)
         if (!videoController) player.play()
@@ -210,8 +209,7 @@ export function PlayerView({
       ...options,
       onProgress: updatePrepareProgress,
     })
-    if (videoController) setVideoSize(meta?.width && meta?.height && meta.width > 0 && meta.height > 0
-      ? { width: meta.width, height: meta.height } : null)
+    if (videoController) setVideoSize(null)
     setData(offlineData)
     setCurrentVid(vid)
     setSource(offlineData.playerInfo.main_url)
@@ -301,12 +299,8 @@ export function PlayerView({
     let cancelled = false
     if (!loadedSourceRef.current) setIsPlayerLoaded(false)
     videoController.open(source, { backend: "system" })
-      .then(info => {
+      .then(() => {
         if (cancelled) return
-        const track = info.tracks.find(item => item.kind === "video"
-          && typeof item.width === "number" && item.width > 0
-          && typeof item.height === "number" && item.height > 0)
-        if (track) setVideoSize({ width: track.width!, height: track.height! })
         loadedSourceRef.current = source
         setIsPlayerLoaded(true)
         return videoController.play()
@@ -316,6 +310,27 @@ export function PlayerView({
       })
     return () => { cancelled = true }
   }, [videoController, source, isAudioReady])
+
+  // 按视频轨道的自然尺寸和文件旋转信息计算实际显示宽高。
+  useEffect(() => {
+    if (!videoController || !source) return
+    let cancelled = false
+    const asset = new AVAsset(source)
+
+    Promise.all([asset.loadTracks("video"), asset.loadPreferredTransform()])
+      .then(async ([tracks, transform]) => {
+        const track = tracks[0]
+        if (!track) return
+        const size = await track.loadNaturalSize()
+        const width = Math.abs(transform.a) * size.width + Math.abs(transform.c) * size.height
+        const height = Math.abs(transform.b) * size.width + Math.abs(transform.d) * size.height
+        if (!cancelled && width > 0 && height > 0) setVideoSize({ width, height })
+      })
+      .catch(() => {})
+      .finally(() => asset.dispose())
+
+    return () => { cancelled = true }
+  }, [videoController, source])
 
   useEffect(() => {
     if (videoController) return
@@ -421,9 +436,9 @@ export function PlayerView({
 
   useEffect(() => {
     if (!videoController) return
-    if (isFullscreen && videoSize) {
-      // 原生全屏期间允许视频对应的界面方向，退出时恢复用户设置。
-      Device.supportedInterfaceOrientations = [videoSize.width > videoSize.height ? "landscape" : "portrait"]
+    if (isFullscreen && videoSize && videoSize.width > videoSize.height) {
+      // 只对确认是横向显示的视频切换界面方向。
+      Device.supportedInterfaceOrientations = ["landscape"]
     } else {
       Device.supportedInterfaceOrientations = Device.userConfiguredInterfaceOrientations
     }
