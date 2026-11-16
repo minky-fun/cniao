@@ -37,10 +37,8 @@ import { CoverImage, ErrorView, FILL_LEADING, LoadingView, PAGE_FRAME, SERIES_SU
 import { EpisodeGrid } from "./EpisodeGrid"
 import { FavoriteButton } from "./FavoriteButton"
 
+// 内嵌播放器使用统一高度，并明确约束新版播放器自身的视图尺寸。
 const PLAYER_HEIGHT = 220
-
-// 横屏新版播放器需要明确的视图高度，避免控件挤在视频自身的宽高比区域内。
-const VIDEO_PLAYBACK_HEIGHT = 360
 
 const PLAY_AFTER_MOUNT_MS = 120
 
@@ -549,11 +547,7 @@ export function PlayerView({
     >
 
       <ZStack
-        frame={{
-          maxWidth: "infinity",
-          minHeight: videoSize && !useAVPlayerView ? VIDEO_PLAYBACK_HEIGHT : PLAYER_HEIGHT,
-          maxHeight: videoSize && !useAVPlayerView ? VIDEO_PLAYBACK_HEIGHT : PLAYER_HEIGHT,
-        }}
+        frame={{ maxWidth: "infinity", minHeight: PLAYER_HEIGHT, maxHeight: PLAYER_HEIGHT }}
         background="black"
       >
         {isPlayerLoaded && videoController && !useAVPlayerView ? (
@@ -568,8 +562,8 @@ export function PlayerView({
             onError={error => setErrorMessage(error instanceof Error ? error.message : String(error))}
             frame={{
               maxWidth: "infinity",
-              minHeight: VIDEO_PLAYBACK_HEIGHT,
-              maxHeight: VIDEO_PLAYBACK_HEIGHT,
+              minHeight: PLAYER_HEIGHT,
+              maxHeight: PLAYER_HEIGHT,
             }}
           />
         ) : isPlayerLoaded ? (
