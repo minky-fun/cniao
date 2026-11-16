@@ -6,6 +6,7 @@ import {
   ProgressView,
   ScrollView,
   Text,
+  VideoPlaybackPlayer,
   VStack,
   ZStack,
   useEffect,
@@ -31,7 +32,7 @@ import {
   type OfflineLoadOptions,
 } from "../core/playbackSource"
 import type { PlayerData } from "../core/types"
-import { retainPipPlayer, setPipPlaybackActive } from "../core/playbackState"
+import { retainPipPlayer, retainPipVideoController, setPipPlaybackActive } from "../core/playbackState"
 import { CoverImage, ErrorView, FILL_LEADING, LoadingView, PAGE_FRAME, SERIES_SURFACE } from "./Common"
 import { EpisodeGrid } from "./EpisodeGrid"
 import { FavoriteButton } from "./FavoriteButton"
@@ -41,6 +42,11 @@ const PLAYER_HEIGHT = 220
 const PLAY_AFTER_MOUNT_MS = 120
 
 const PREPARE_PROGRESS_STEP = 0.05
+
+const USE_VIDEO_PLAYBACK_CONTROLLER = Device.appVersion === "3.2.3"
+  && Device.isiPhone
+  && typeof VideoPlaybackController === "function"
+  && typeof VideoPlaybackPlayer === "function"
 
 const STAGE_LABEL: Record<PrepareProgress["stage"], string> = {
   fetching: "正在获取播放信息",
@@ -69,6 +75,8 @@ export function PlayerView({
   const [errorMessage, setErrorMessage] = useState("")
 
   const [player] = useState(() => new AVPlayer())
+  const [videoController] = useState<VideoPlaybackController | null>(() =>
+    USE_VIDEO_PLAYBACK_CONTROLLER ? new VideoPlaybackController() : null)
   const pipStatus = useObservable<PIPStatus>(null)
 
   const loadedSourceRef = useRef("")
@@ -89,12 +97,14 @@ export function PlayerView({
   const [isAudioReady, setIsAudioReady] = useState(false)
 
   const [isPlayerLoaded, setIsPlayerLoaded] = useState(false)
+  const [videoSize, setVideoSize] = useState<{ width: number; height: number } | null>(null)
+  const [isFullscreen, setIsFullscreen] = useState(false)
 
   const pipValue = pipStatus.value
 
   const isPipActive = pipValue === "willStart" || pipValue === "didStart"
   const isPipActiveRef = useRef(false)
-  isPipActiveRef.current = isPipActive
+  if (!videoController) isPipActiveRef.current = isPipActive
 
   useEffect(() => {
     if (pipValue === "willStart" || pipValue === "didStart") {
@@ -140,7 +150,8 @@ export function PlayerView({
     const seq = requestSeqRef.current + 1
     requestSeqRef.current = seq
 
-    player.pause()
+    if (videoController) videoController.pause()
+    else player.pause()
     clearPrepareProgress()
     setErrorMessage("")
     setSwitchLabel("正在切换")
@@ -156,16 +167,18 @@ export function PlayerView({
 
         if (isStale()) return
 
-        if (!player.setSource(url)) {
+        if (!videoController && !player.setSource(url)) {
           throw new Error(`无法装载第 ${data.seriesDetail.vid_list.indexOf(vid) + 1} 集`)
         }
-        loadedSourceRef.current = url
+        if (!videoController) loadedSourceRef.current = url
 
         setData(prev => (prev ? applyOfflineSource(prev, vid, url, meta) : prev))
 
+        if (videoController) setVideoSize(meta?.width && meta?.height && meta.width > 0 && meta.height > 0
+          ? { width: meta.width, height: meta.height } : null)
         setCurrentVid(vid)
         setSource(url)
-        player.play()
+        if (!videoController) player.play()
       })
       .catch(error => {
         if (isStale()) return
@@ -174,21 +187,25 @@ export function PlayerView({
         setErrorMessage(error instanceof Error ? error.message : String(error))
 
         const fallback = loadedSourceRef.current
-        if (fallback && player.setSource(fallback)) player.play()
+        if (videoController) {
+          if (fallback) void videoController.play().catch(() => {})
+        } else if (fallback && player.setSource(fallback)) player.play()
       })
       .finally(() => {
         if (!isStale()) setSwitchLabel("")
       })
     },
-    [data, currentVid, seriesId, player, clearPrepareProgress, updatePrepareProgress]
+    [data, currentVid, seriesId, player, videoController, clearPrepareProgress, updatePrepareProgress]
   )
 
   /** 加载现有解密缓存及真实剧集信息。 */
   const applyOfflineLoad = async (vid: string, options: OfflineLoadOptions = {}) => {
-    const { data: offlineData } = await loadOfflinePlayerData(seriesId, vid, {
+    const { data: offlineData, meta } = await loadOfflinePlayerData(seriesId, vid, {
       ...options,
       onProgress: updatePrepareProgress,
     })
+    if (videoController) setVideoSize(meta?.width && meta?.height && meta.width > 0 && meta.height > 0
+      ? { width: meta.width, height: meta.height } : null)
     setData(offlineData)
     setCurrentVid(vid)
     setSource(offlineData.playerInfo.main_url)
@@ -263,6 +280,7 @@ export function PlayerView({
   }, [])
 
   useEffect(() => {
+    if (videoController) return
     if (!source || !isAudioReady) return
     if (loadedSourceRef.current === source) return
 
@@ -270,9 +288,31 @@ export function PlayerView({
       loadedSourceRef.current = source
       setIsPlayerLoaded(true)
     }
-  }, [player, source, isAudioReady])
+  }, [player, videoController, source, isAudioReady])
 
   useEffect(() => {
+    if (!videoController || !source || !isAudioReady) return
+    let cancelled = false
+    if (!loadedSourceRef.current) setIsPlayerLoaded(false)
+    videoController.open(source, { backend: "system" })
+      .then(info => {
+        if (cancelled) return
+        const track = info.tracks.find(item => item.kind === "video"
+          && typeof item.width === "number" && item.width > 0
+          && typeof item.height === "number" && item.height > 0)
+        if (track) setVideoSize({ width: track.width!, height: track.height! })
+        loadedSourceRef.current = source
+        setIsPlayerLoaded(true)
+        return videoController.play()
+      })
+      .catch(error => {
+        if (!cancelled) setErrorMessage(error instanceof Error ? error.message : String(error))
+      })
+    return () => { cancelled = true }
+  }, [videoController, source, isAudioReady])
+
+  useEffect(() => {
+    if (videoController) return
     if (!isPlayerLoaded) return
 
     player.onReadyToPlay = () => {
@@ -286,7 +326,7 @@ export function PlayerView({
       clearTimeout(timer)
       player.onReadyToPlay = undefined
     }
-  }, [player, isPlayerLoaded, surfaceKey])
+  }, [player, videoController, isPlayerLoaded, surfaceKey])
 
   useEffect(() => {
     const detail = data?.seriesDetail
@@ -364,15 +404,39 @@ export function PlayerView({
   }, [pipValue])
 
   useEffect(() => {
+    if (!videoController) return
+    /** 将新版播放器的画中画状态同步到现有脚本生命周期。 */
+    const off = videoController.on("pictureInPicture", state => {
+      isPipActiveRef.current = state.active
+      setPipPlaybackActive(state.active)
+    })
+    return off
+  }, [videoController])
+
+  useEffect(() => {
+    if (!videoController) return
+    if (isFullscreen && videoSize) {
+      Device.supportedInterfaceOrientations = [videoSize.width > videoSize.height ? "landscape" : "portrait"]
+    } else {
+      Device.supportedInterfaceOrientations = Device.userConfiguredInterfaceOrientations
+    }
+    return () => {
+      Device.supportedInterfaceOrientations = Device.userConfiguredInterfaceOrientations
+    }
+  }, [videoController, isFullscreen, videoSize?.width, videoSize?.height])
+
+  useEffect(() => {
     return () => {
       if (isPipActiveRef.current) {
-        retainPipPlayer(player)
+        if (videoController) retainPipVideoController(videoController)
+        else retainPipPlayer(player)
       } else {
         setPipPlaybackActive(false)
-        player.dispose()
+        if (videoController) void videoController.dispose().catch(() => {})
       }
+      if (videoController || !isPipActiveRef.current) player.dispose()
     }
-  }, [player])
+  }, [player, videoController])
 
   const switchEpisodeRef = useRef(switchEpisode)
   switchEpisodeRef.current = switchEpisode
@@ -383,7 +447,8 @@ export function PlayerView({
   dataRef.current = data
 
   useEffect(() => {
-    player.onEnded = () => {
+    /** 当前剧集播完后，沿用已有的连续播放顺序。 */
+    const advance = () => {
       const currentData = dataRef.current
       const current = currentVidRef.current
       if (!currentData || !current) return
@@ -396,12 +461,16 @@ export function PlayerView({
       }
     }
 
+    if (videoController) return videoController.on("ended", advance)
+    player.onEnded = advance
+
     return () => {
       player.onEnded = undefined
     }
-  }, [player])
+  }, [player, videoController])
 
   const isPlayerBusy = isLoading || prepareLabel !== "" || switchLabel !== ""
+    || (!!videoController && !!source && !isPlayerLoaded && !errorMessage)
 
   return (
     <VStack
@@ -444,7 +513,18 @@ export function PlayerView({
         frame={{ maxWidth: "infinity", minHeight: PLAYER_HEIGHT, maxHeight: PLAYER_HEIGHT }}
         background="black"
       >
-        {isPlayerLoaded ? (
+        {isPlayerLoaded && videoController ? (
+          <VideoPlaybackPlayer
+            controller={videoController}
+            title={data?.seriesDetail.series_name}
+            language="zh"
+            videoGravity="resizeAspect"
+            showFullscreenButton={true}
+            onFullscreenChange={setIsFullscreen}
+            onError={error => setErrorMessage(error instanceof Error ? error.message : String(error))}
+            frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
+          />
+        ) : isPlayerLoaded ? (
           <AVPlayerView
             key={surfaceKey}
             player={player}
