@@ -436,9 +436,9 @@ export function PlayerView({
 
   useEffect(() => {
     if (!videoController) return
-    if (isFullscreen && videoSize && videoSize.width > videoSize.height) {
-      // 只对确认是横向显示的视频切换界面方向。
-      Device.supportedInterfaceOrientations = ["landscape"]
+    if (isFullscreen && videoSize && videoSize.width !== videoSize.height) {
+      // 全屏时只允许视频实际显示宽高对应的界面方向。
+      Device.supportedInterfaceOrientations = [videoSize.width > videoSize.height ? "landscape" : "portrait"]
     } else {
       Device.supportedInterfaceOrientations = Device.userConfiguredInterfaceOrientations
     }
