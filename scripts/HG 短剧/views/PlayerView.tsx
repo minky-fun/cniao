@@ -526,6 +526,7 @@ export function PlayerView({
             title={data?.seriesDetail.series_name}
             language="zh"
             videoGravity="resizeAspect"
+            autoHideDelay={isFullscreen ? 1 : 3}
             showFullscreenButton={true}
             onFullscreenChange={setIsFullscreen}
             onError={error => setErrorMessage(error instanceof Error ? error.message : String(error))}
