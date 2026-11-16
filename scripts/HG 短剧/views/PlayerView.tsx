@@ -43,7 +43,13 @@ const PLAY_AFTER_MOUNT_MS = 120
 
 const PREPARE_PROGRESS_STEP = 0.05
 
-const USE_VIDEO_PLAYBACK_CONTROLLER = Device.appVersion === "3.2.3"
+const [scriptingMajor, scriptingMinor, scriptingPatch] = Device.appVersion.split(".").map(Number)
+
+// 视频播放控制从 Scripting 3.2.3 起提供，后续版本继续使用原生全屏入口。
+const USE_VIDEO_PLAYBACK_CONTROLLER = (
+  scriptingMajor > 3
+  || (scriptingMajor === 3 && (scriptingMinor > 2 || (scriptingMinor === 2 && scriptingPatch >= 3)))
+)
   && Device.isiPhone
   && typeof VideoPlaybackController === "function"
   && typeof VideoPlaybackPlayer === "function"
