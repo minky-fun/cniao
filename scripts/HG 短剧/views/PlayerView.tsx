@@ -37,7 +37,8 @@ import { CoverImage, ErrorView, FILL_LEADING, LoadingView, PAGE_FRAME, SERIES_SU
 import { EpisodeGrid } from "./EpisodeGrid"
 import { FavoriteButton } from "./FavoriteButton"
 
-const PLAYER_HEIGHT = 220
+// 为横竖视频的内嵌原生控件留出标题、播放按钮和进度条的空间。
+const PLAYER_HEIGHT = 360
 
 const PLAY_AFTER_MOUNT_MS = 120
 
