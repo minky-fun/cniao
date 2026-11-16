@@ -105,12 +105,15 @@ export function PlayerView({
   const [isPlayerLoaded, setIsPlayerLoaded] = useState(false)
   const [videoSize, setVideoSize] = useState<{ width: number; height: number } | null>(null)
   const [isFullscreen, setIsFullscreen] = useState(false)
+  const useAVPlayerView = !videoController || (videoSize !== null && videoSize.width <= videoSize.height)
+  const useAVPlayerViewRef = useRef(useAVPlayerView)
+  useAVPlayerViewRef.current = useAVPlayerView
 
   const pipValue = pipStatus.value
 
   const isPipActive = pipValue === "willStart" || pipValue === "didStart"
   const isPipActiveRef = useRef(false)
-  if (!videoController) isPipActiveRef.current = isPipActive
+  if (useAVPlayerView) isPipActiveRef.current = isPipActive
 
   useEffect(() => {
     if (pipValue === "willStart" || pipValue === "didStart") {
@@ -156,8 +159,8 @@ export function PlayerView({
     const seq = requestSeqRef.current + 1
     requestSeqRef.current = seq
 
-    if (videoController) videoController.pause()
-    else player.pause()
+    if (useAVPlayerView) player.pause()
+    else videoController?.pause()
     clearPrepareProgress()
     setErrorMessage("")
     setSwitchLabel("正在切换")
@@ -180,7 +183,10 @@ export function PlayerView({
 
         setData(prev => (prev ? applyOfflineSource(prev, vid, url, meta) : prev))
 
-        if (videoController) setVideoSize(null)
+        if (videoController) {
+          setVideoSize(null)
+          setIsPlayerLoaded(false)
+        }
         setCurrentVid(vid)
         setSource(url)
         if (!videoController) player.play()
@@ -192,7 +198,7 @@ export function PlayerView({
         setErrorMessage(error instanceof Error ? error.message : String(error))
 
         const fallback = loadedSourceRef.current
-        if (videoController) {
+        if (videoController && !useAVPlayerView) {
           if (fallback) void videoController.play().catch(() => {})
         } else if (fallback && player.setSource(fallback)) player.play()
       })
@@ -200,7 +206,7 @@ export function PlayerView({
         if (!isStale()) setSwitchLabel("")
       })
     },
-    [data, currentVid, seriesId, player, videoController, clearPrepareProgress, updatePrepareProgress]
+    [data, currentVid, seriesId, player, videoController, useAVPlayerView, clearPrepareProgress, updatePrepareProgress]
   )
 
   /** 加载现有解密缓存及真实剧集信息。 */
@@ -210,6 +216,7 @@ export function PlayerView({
       onProgress: updatePrepareProgress,
     })
     if (videoController) setVideoSize(null)
+    setIsPlayerLoaded(false)
     setData(offlineData)
     setCurrentVid(vid)
     setSource(offlineData.playerInfo.main_url)
@@ -284,7 +291,7 @@ export function PlayerView({
   }, [])
 
   useEffect(() => {
-    if (videoController) return
+    if (!useAVPlayerView) return
     if (!source || !isAudioReady) return
     if (loadedSourceRef.current === source) return
 
@@ -292,10 +299,10 @@ export function PlayerView({
       loadedSourceRef.current = source
       setIsPlayerLoaded(true)
     }
-  }, [player, videoController, source, isAudioReady])
+  }, [player, useAVPlayerView, source, isAudioReady])
 
   useEffect(() => {
-    if (!videoController || !source || !isAudioReady) return
+    if (!videoController || !source || !isAudioReady || !videoSize || useAVPlayerView) return
     let cancelled = false
     if (!loadedSourceRef.current) setIsPlayerLoaded(false)
     videoController.open(source, { backend: "system" })
@@ -309,7 +316,7 @@ export function PlayerView({
         if (!cancelled) setErrorMessage(error instanceof Error ? error.message : String(error))
       })
     return () => { cancelled = true }
-  }, [videoController, source, isAudioReady])
+  }, [videoController, source, isAudioReady, videoSize?.width, videoSize?.height, useAVPlayerView])
 
   // 按视频轨道的自然尺寸和文件旋转信息计算实际显示宽高。
   useEffect(() => {
@@ -320,20 +327,23 @@ export function PlayerView({
     Promise.all([asset.loadTracks("video"), asset.loadPreferredTransform()])
       .then(async ([tracks, transform]) => {
         const track = tracks[0]
-        if (!track) return
+        if (!track) throw new Error("视频没有画面轨道")
         const size = await track.loadNaturalSize()
         const width = Math.abs(transform.a) * size.width + Math.abs(transform.c) * size.height
         const height = Math.abs(transform.b) * size.width + Math.abs(transform.d) * size.height
-        if (!cancelled && width > 0 && height > 0) setVideoSize({ width, height })
+        if (!(width > 0 && height > 0)) throw new Error("视频尺寸无效")
+        if (!cancelled) setVideoSize({ width, height })
       })
-      .catch(() => {})
+      .catch(error => {
+        if (!cancelled) setErrorMessage(error instanceof Error ? error.message : String(error))
+      })
       .finally(() => asset.dispose())
 
     return () => { cancelled = true }
   }, [videoController, source])
 
   useEffect(() => {
-    if (videoController) return
+    if (!useAVPlayerView) return
     if (!isPlayerLoaded) return
 
     player.onReadyToPlay = () => {
@@ -347,7 +357,7 @@ export function PlayerView({
       clearTimeout(timer)
       player.onReadyToPlay = undefined
     }
-  }, [player, videoController, isPlayerLoaded, surfaceKey])
+  }, [player, useAVPlayerView, isPlayerLoaded, surfaceKey])
 
   useEffect(() => {
     const detail = data?.seriesDetail
@@ -436,9 +446,11 @@ export function PlayerView({
 
   useEffect(() => {
     if (!videoController) return
-    if (isFullscreen && videoSize && videoSize.width !== videoSize.height) {
-      // 全屏时只允许视频实际显示宽高对应的界面方向。
-      Device.supportedInterfaceOrientations = [videoSize.width > videoSize.height ? "landscape" : "portrait"]
+    if (videoSize && videoSize.width < videoSize.height) {
+      // 竖视频在进入原生全屏前就限定竖屏，避免全屏呈现先选择横屏。
+      Device.supportedInterfaceOrientations = ["portrait"]
+    } else if (isFullscreen && videoSize && videoSize.width > videoSize.height) {
+      Device.supportedInterfaceOrientations = ["landscape"]
     } else {
       Device.supportedInterfaceOrientations = Device.userConfiguredInterfaceOrientations
     }
@@ -450,13 +462,15 @@ export function PlayerView({
   useEffect(() => {
     return () => {
       if (isPipActiveRef.current) {
-        if (videoController) retainPipVideoController(videoController)
-        else retainPipPlayer(player)
+        if (useAVPlayerViewRef.current) retainPipPlayer(player)
+        else if (videoController) retainPipVideoController(videoController)
       } else {
         setPipPlaybackActive(false)
-        if (videoController) void videoController.dispose().catch(() => {})
       }
-      if (videoController || !isPipActiveRef.current) player.dispose()
+      if (videoController && (!isPipActiveRef.current || useAVPlayerViewRef.current)) {
+        void videoController.dispose().catch(() => {})
+      }
+      if (!isPipActiveRef.current || !useAVPlayerViewRef.current) player.dispose()
     }
   }, [player, videoController])
 
@@ -483,13 +497,13 @@ export function PlayerView({
       }
     }
 
-    if (videoController) return videoController.on("ended", advance)
+    if (videoController && !useAVPlayerView) return videoController.on("ended", advance)
     player.onEnded = advance
 
     return () => {
       player.onEnded = undefined
     }
-  }, [player, videoController])
+  }, [player, videoController, useAVPlayerView])
 
   const isPlayerBusy = isLoading || prepareLabel !== "" || switchLabel !== ""
     || (!!videoController && !!source && !isPlayerLoaded && !errorMessage)
@@ -535,7 +549,7 @@ export function PlayerView({
         frame={{ maxWidth: "infinity", minHeight: PLAYER_HEIGHT, maxHeight: PLAYER_HEIGHT }}
         background="black"
       >
-        {isPlayerLoaded && videoController ? (
+        {isPlayerLoaded && videoController && !useAVPlayerView ? (
           <VideoPlaybackPlayer
             controller={videoController}
             title={data?.seriesDetail.series_name}
