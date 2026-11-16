@@ -1,7 +1,6 @@
 import {
   AVPlayerView,
   Button,
-  GeometryReader,
   HStack,
   PIPStatus,
   ProgressView,
@@ -416,16 +415,16 @@ export function PlayerView({
 
   useEffect(() => {
     if (!videoController) return
-    if (isFullscreen) {
-      // 自绘全屏始终使用竖屏页面坐标，横屏视频由播放视图旋转，避免系统再次旋转。
-      Device.supportedInterfaceOrientations = ["portrait"]
+    if (isFullscreen && videoSize) {
+      // 原生全屏期间允许视频对应的界面方向，退出时恢复用户设置。
+      Device.supportedInterfaceOrientations = [videoSize.width > videoSize.height ? "landscape" : "portrait"]
     } else {
       Device.supportedInterfaceOrientations = Device.userConfiguredInterfaceOrientations
     }
     return () => {
       Device.supportedInterfaceOrientations = Device.userConfiguredInterfaceOrientations
     }
-  }, [videoController, isFullscreen])
+  }, [videoController, isFullscreen, videoSize?.width, videoSize?.height])
 
   useEffect(() => {
     return () => {
@@ -474,54 +473,6 @@ export function PlayerView({
   const isPlayerBusy = isLoading || prepareLabel !== "" || switchLabel !== ""
     || (!!videoController && !!source && !isPlayerLoaded && !errorMessage)
 
-  if (videoController && isFullscreen) {
-    const isLandscapeVideo = videoSize !== null && videoSize.width > videoSize.height
-
-    return (
-      <ZStack
-        frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
-        background="black"
-        ignoresSafeArea={true}
-        navigationBarVisibility="hidden"
-        statusBarHidden={true}
-      >
-        <GeometryReader>
-          {proxy => (
-            <ZStack
-              frame={{ width: proxy.size.width, height: proxy.size.height }}
-              background="black"
-            >
-              <ZStack
-                frame={{
-                  width: isLandscapeVideo ? proxy.size.height : proxy.size.width,
-                  height: isLandscapeVideo ? proxy.size.width : proxy.size.height,
-                }}
-                rotationEffect={isLandscapeVideo ? 90 : 0}
-              >
-                <VideoPlaybackPlayer
-                  controller={videoController}
-                  title={data?.seriesDetail.series_name}
-                  language="zh"
-                  videoGravity="resizeAspect"
-                  showFullscreenButton={false}
-                  topTrailing={
-                    <Button
-                      title="退出全屏"
-                      systemImage="arrow.down.right.and.arrow.up.left"
-                      action={() => setIsFullscreen(false)}
-                    />
-                  }
-                  onError={error => setErrorMessage(error instanceof Error ? error.message : String(error))}
-                  frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
-                />
-              </ZStack>
-            </ZStack>
-          )}
-        </GeometryReader>
-      </ZStack>
-    )
-  }
-
   return (
     <VStack
       alignment="leading"
@@ -569,14 +520,8 @@ export function PlayerView({
             title={data?.seriesDetail.series_name}
             language="zh"
             videoGravity="resizeAspect"
-            showFullscreenButton={false}
-            topTrailing={
-              <Button
-                title="全屏"
-                systemImage="arrow.up.left.and.arrow.down.right"
-                action={() => setIsFullscreen(true)}
-              />
-            }
+            showFullscreenButton={true}
+            onFullscreenChange={setIsFullscreen}
             onError={error => setErrorMessage(error instanceof Error ? error.message : String(error))}
             frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
           />
