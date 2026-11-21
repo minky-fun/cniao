@@ -2,6 +2,17 @@
   "binary_sha256": "d305a955a56094e30bc693249e455fdae9fd8ba04cc2ec66e573ca02bb0e5b61",
   "scope": "native Unified dependency and raw-ABI synthetic execution boundary; not the Objective-C wrapper, portable signer, or server validation",
   "synthetic_class_reference_override": true,
+  "class_reference_binding": {
+    "address": "0x1062b3550",
+    "symbol": "_OBJC_CLASS_$_NSString",
+    "ordinal": 29,
+    "flags": 1,
+    "type": 1,
+    "addend": 0,
+    "stream": "bind",
+    "opcode_file_offset": "0x67836cb",
+    "opcode_stream_offset": "0x861b"
+  },
   "without_library": {
     "bizid": "lvm_unifiedsec",
     "source": "0x10669a7c8",
@@ -55,6 +66,7 @@
     "installed_by_native_code": true,
     "synthetic_registration_callbacks": true
   },
+  "full_initializer_prefix": null,
   "one_runtime_registration": {
     "handler_count": 15,
     "selected_handler": "0x102ba96b0",

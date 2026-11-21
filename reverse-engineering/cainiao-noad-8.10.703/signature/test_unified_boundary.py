@@ -2,9 +2,11 @@
 from collections import Counter
 import ctypes
 import unittest
+from unittest.mock import patch
 
 from unicorn.arm64_const import UC_ARM64_REG_PC, UC_ARM64_REG_X30
 from probe_native import ARGUMENT_REGISTERS
+from probe_signing_boundary import SigningBoundaryProbe
 from probe_unified_boundary import LOADER_ENVIRONMENT, MissingLinkedFunction, UnifiedBoundaryProbe
 from probe_vm import MissingCommand
 from test_guest_empty_state import StateMemory
@@ -57,6 +59,16 @@ class UnifiedHostTests(unittest.TestCase):
             with self.assertRaises(MissingLinkedFunction):
                 UnifiedBoundaryProbe.on_instruction(memory, memory.cpu, pointer, 4, None)
             self.assertEqual(memory.linked_execution, symbol)
+
+    def test_registration_mode_preserves_dispatch_callback(self):
+        """登记期间第三个表槽仍执行命令分发，不能被当成登记回调。"""
+        memory = self.create_memory()
+        probe = UnifiedBoundaryProbe.__new__(UnifiedBoundaryProbe)
+        probe.__dict__.update(memory.__dict__)
+        probe.registration_mode = True
+        with patch.object(SigningBoundaryProbe, 'on_instruction') as dispatch:
+            probe.on_instruction(memory.cpu, memory.callback + 8, 4, None)
+        dispatch.assert_called_once_with(memory.cpu, memory.callback + 8, 4, None)
 
     def test_guest_environment_is_explicit(self):
         """仅四个已确认的库搜索变量采用空环境；任何其他变量都拒绝。"""

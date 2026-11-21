@@ -1113,11 +1113,13 @@ work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signat
 
 随后只在同一隔离实例中**直接调用**线程入口 `0x102adc70c`，对固定的 `sleep(5)` 返回一次合成成功，并在第一个 Objective-C 消息调用前停下。线程先进入 `0x102ad96e0`，于 `0x102ad9654` 调用 `stringWithFormat:`，返回点 `0x102ad9658`。该类引用槽 `0x1062b3550` 在未完成 dyld/Objective-C 绑定的离线主程序中为空；不能据此推断真实 iPhone 上的接收对象。未执行消息、未模拟字符串结果，也未证明该工作函数会填充配置表。证据已写入同一文件的 `isolated_worker_entry`。
 
-### 类引用绑定的修正
+### 类引用绑定的修正（2026-11-21 再次复核）
 
-用 Xcode 的 `xcrun dyld_info -fixups` 复核固定 IPA 主程序：`__DATA,__objc_classrefs` 的 `0x1062b3550` 绑定目标是 `Foundation/_OBJC_CLASS_$_NSTextCheckingResult [weak-import]`，而非 NSString。`0x102ad9634` 和 `0x102b9abcc` 均读取该槽；前者随后调用 `stringWithFormat:`，后者随后调用 `stringWithUTF8String:`。这些静态事实与旧 Unified 探针把该槽强行写成“NSString 类”的模型冲突。探针现将变量明确命名为**合成字符串接收对象**，保留历史对照以便复核，但基于该覆盖而继续到达的 `One +play:`、统一安全处理器和后续停点**不能作为真实类绑定下可达的证据**。仍需查明真实运行时为何会触发这些调用或是否走到这些分支；现有离线结果不能推导可用签名。
+此前依据 `xcrun dyld_info -fixups` 的格式化输出，将 `0x1062b3550` 记作 `NSTextCheckingResult`。2026-11-21 重放原始 bind 流确认该结论错误。该槽在文件偏移 `0x67836cb` 的绑定仍属于 `_OBJC_CLASS_$_NSString`，下一次 `SET_SYMBOL` 才切换到 `_OBJC_CLASS_$_NSTextCheckingResult`，后者绑定的是 `0x1062c18a0`。`dyld_info -opcodes` 同样列出这个符号切换顺序。绑定流包含以无符号 64 位整数表示的反向地址增量，解析时必须按 64 位回绕计算，不能使用无限精度整数直接累加。
 
-`probe_unified_boundary.py --without-synthetic-class-override` 保留离线主程序该槽未绑定状态，在相同合成请求下仍发出 `(2,23,1,0)`，随后于 `0x102b9abe8` 的 `stringWithUTF8String:` 消息**调用前**停止；此时尚未进入 `One +play:`，六个输出槽均为空。`unified-class-reference-contrast.json` 记录这条边界。它没有把真实 dyld 目标 `NSTextCheckingResult` 当作可执行的 Objective-C 类对象，也未证明设备运行时会执行这个分支。旧 Unified 证据中的后续 `One +play:` 路径现明确属于合成类引用对照，不能用于推断真实签名算法。
+`parse_bind_targets.py` 已重放普通、弱及惰性三条流，确认上述两个槽各只有一条绑定记录，且原有 cJSON `_malloc`、`_free` 槽保持一致。Unified 探针现在先从原始流核对 NSString 绑定，随后安装有界对象模型。类引用地址的依据已查明，Objective-C 对象和消息行为仍由探针建模；设备在具体调用点的运行路径尚未观测。
+
+`probe_unified_boundary.py --without-synthetic-class-override` 保留离线主程序该槽未绑定状态，在相同合成请求下仍发出 `(2,23,1,0)`，随后于 `0x102b9abe8` 的 `stringWithUTF8String:` 消息**调用前**停止；此时尚未进入 `One +play:`，六个输出槽均为空。`unified-class-reference-contrast.json` 保留这条历史边界。该实验关闭了类对象模型，不能用于判定正确 dyld 绑定下消息的返回值或设备路径。
 
 同一探针确认 `0x102abb85c..0x102abb86c` 把公共分发器 `0x102ae03ac` 安装到 `0x1068f6788`。再以公开合成的条件槽 0/1 分别执行 `MainPlugin` 返回片段 `0x102a84fc8..0x102a85038`，其返回值分别为空指针和 `0x102ae03ac`。由此可知 `MainPlugin` 是管理器 `+0x28` 的**条件来源之一**，但真实条件值、插件加载顺序、其他插件返回值及真实管理器字段仍未观测。上述步骤更新于 `unified-wrapper-abi-evidence.json`，不能据此认定外层 Unified 路由或本地签名已可用。
 
@@ -1221,9 +1223,31 @@ python3 -B reverse-engineering/cainiao-noad-8.10.703/signature/verify_unified_ou
 
 在这次离线运行中，`x19` 指向调用方的栈记录。记录中观察到的数值不足以确定整条记录的类型或用途。用户已在 iPhone 上确认 App 手动刷新后包裹列表更新。现有真机记录无法确认刷新时是否经过这个分支，也无法据此判定其对签名的作用。
 
-该函数最终调用 `0x102b90500` 做内部分发，读取输入对象 `+0` 与 `+0x10`；另在 `0x102ba93c0` 调用 `0x102b9ba44` 并进入 `(1,8,2,0)` 次级路由。`0x102ba9bc4` 与 `0x102ba9bc0` 处的主动停止点位于门控标志写入 `0x102ba9de8` 之前，因此此前“门控仍为零”的结论只描述停止时刻，**不能**解释为完整处理器必然失败。
+静态指令中，处理器在 `0x102ba93d4` 调用 `0x102b90500`，另一处 `0x102ba93c0` 调用 `0x102b9ba44` 并进入次级路由。`0x102ba9bc4` 与 `0x102ba9bc0` 处的主动停止点位于门控标志写入 `0x102ba9de8` 之前，因此此前“门控仍为零”的结论只描述停止时刻，**不能**解释为完整处理器必然失败。
 
 运行环境：当前沙箱内 Unicorn 2.1.4 的 `mem_map` 直接触发 `Illegal instruction`（最小复现同样失败），沙箱外同一命令正常。后续复现探针需在沙箱外运行：
 `work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signature/probe_unified_boundary.py ...`
 
 小组件独立生成签名仍未通过端到端验证。验收需要小组件为一次新查询生成所需签名，并取得服务端返回的有效包裹查询结果。
+
+## NSString 原始绑定核对与 Unified 复跑（2026-11-21）
+
+本轮排除了先前记录的类名冲突。公开合成 Mach-O 回归覆盖了 64 位反向增量、符号切换、四种绑定操作、弱及惰性流和无效输入。固定样本的四个实际绑定可通过以下命令复核。
+
+```sh
+work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signature/parse_bind_targets.py
+```
+
+按已核对的 NSString 引用复跑隔离模型，实际进入 `One +play:`、`0x102b878e4`、`0x102b879a0` 各一次，并查询 `(2,23,18,0)`。Unified 请求随后在次级 `(1,8,2)` 回调前停止，六个输出槽为空。
+
+新增 `--with-full-initializer-prefix` 从完整入口 `0x102ba97b0` 核对更早的依赖。缺项对照先停在 `(1,30,1,0)`，返回点为 `0x102ba9920`，尚未进入 One 登记阶段。另执行原始登记片段 `0x102ab6f24..0x102ab6f50`，确认该路由的处理器为 `0x102ab717c`；完整入口传入的原生常量记录为 `0x36、0、0x102ba97a4`，对应配置回调登记。隔离对照显式接入已核对的处理器后，重新从完整入口执行，得到全部 15 项 One 登记并安装分发表，随后于 `(1,34,13,0)` 的 LLC 模块登记处停止，返回点为 `0x102ba9cd4`。就绪标志的写入点 `0x102ba9de8` 尚未到达。这次 One 登记来自完整入口的连续执行，真实 App 的路由安装时机及完整初始化仍待衔接。
+
+登记模型现在只拦截表的第一个回调槽，第三个槽继续执行业务分发，回归测试覆盖这一区别。完整入口对照完成后复用其登记结果，避免再次执行中间登记片段。脱敏证据见 `dyld-bind-targets-evidence.json` 与 `unified-binding-corrected-evidence.json`，复现命令如下。
+
+```sh
+work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signature/probe_unified_boundary.py \
+  reverse-engineering/cainiao-noad-8.10.703/Cainiao_8.10.703_NoAd.ipa \
+  --with-secondary-router-prefix --with-full-initializer-prefix
+```
+
+本轮 59 项 Python 离线回归通过。当前待衔接的是 LLC 模块登记、SDK 辅助对象及次级任务队列。小组件本地签名、服务端验签及 iPhone 小组件验证仍未完成。

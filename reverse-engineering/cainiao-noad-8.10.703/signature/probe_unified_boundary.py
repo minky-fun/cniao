@@ -12,6 +12,7 @@ from unicorn import UC_HOOK_MEM_WRITE
 from unicorn.arm64_const import UC_ARM64_REG_PC, UC_ARM64_REG_X21, UC_ARM64_REG_X22, UC_ARM64_REG_X24, UC_ARM64_REG_X27, UC_ARM64_REG_X28, UC_ARM64_REG_X30
 import probe_sds_slice as slice_probe
 from module_container import parse_container
+from parse_bind_targets import read_bind_targets
 from probe_native import ARGUMENT_REGISTERS, EXPECTED_SHA256, NativeProbe, read_binary
 from probe_signing_boundary import API, SigningBoundaryProbe
 from probe_vm import MissingCommand
@@ -31,15 +32,20 @@ class UnifiedBoundaryProbe(SigningBoundaryProbe):
 
     execution_timeout_us = 40000000
 
-    def __init__(self, *args, synthetic_class_override=True, **kwargs):
-        """建立 One 方法，并按实验选项覆盖原始未绑定类引用。"""
+    def __init__(self, data, *args, synthetic_class_override=True, **kwargs):
+        """核对原始 NSString 绑定，并按实验选项安装有界 Objective-C 对象模型。"""
         self.linked = {}
         self.linked_execution = None
         self.loader_environment_queries = []
         self.extra_imports = Counter()
         self.host_libc = ctypes.CDLL(None)
-        super().__init__(*args, **kwargs)
-        # 真实 dyld 绑定是 NSTextCheckingResult；这里的覆盖只用于历史有界对照。
+        super().__init__(data, *args, **kwargs)
+        bindings = read_bind_targets(data, {0x1062b3550})
+        if (len(bindings) != 1 or bindings[0]['symbol'] != '_OBJC_CLASS_$_NSString'
+                or bindings[0]['type'] != 1 or bindings[0]['addend'] != 0):
+            raise RuntimeError('字符串类引用的原始 dyld 绑定与固定样本不符')
+        self.string_class_binding = bindings[0]
+        # 地址由原始 bind 流核对；类对象及消息返回值仍由隔离模型提供。
         self.synthetic_class_override = synthetic_class_override
         self.synthetic_string_receiver = self.allocate(16) if synthetic_class_override else None
         if synthetic_class_override:
@@ -151,7 +157,7 @@ class UnifiedBoundaryProbe(SigningBoundaryProbe):
                 'second_small_value': second if second <= 0xffffffff else None,
                 'caller': hex(cpu.reg_read(UC_ARM64_REG_X30)),
             })
-        if self.registration_mode and self.callback <= address < self.callback + 16:
+        if self.registration_mode and address == self.callback:
             command = tuple(cpu.reg_read(register) for register in ARGUMENT_REGISTERS[:4])
             target = cpu.reg_read(ARGUMENT_REGISTERS[4])
             if command[:2] != (2, 23) or command[3] != 0 or not 0x102000000 <= target < 0x104000000:
@@ -313,13 +319,28 @@ def load_module(probe, source, size, bizid):
     return engine, {'bizid': bizid, 'source': hex(source), 'container_bytes': size, 'bytecode_bytes': len(code), 'business_bindings': len(bindings), 'load_status': status}
 
 
+def verify_initializer_route(data):
+    """以原始登记片段确认完整初始化入口首先需要的处理器地址。"""
+    probe = NativeProbe(data)
+    probe.run(0x102ab6f24, stop=0x102ab6f50)
+    if len(probe.records) != 1:
+        raise RuntimeError('初始化路由登记次数不符')
+    record = probe.records[0]
+    if record['ids'] != [1, 30, 1, 0] or record['argument4'] != '0x102ab717c':
+        raise RuntimeError('初始化路由登记内容与固定样本不符')
+    return {'ids': record['ids'], 'handler': record['argument4'],
+            'registration_callsite': '0x102ab6f4c', 'synthetic_registration_table': True}
+
+
 def inspect(sample, with_native_route=True, use_wua=0, env=0, with_secondary_router_prefix=False,
-            synthetic_class_override=True):
-    """对照依赖加载、指定标量、次级路由及可选的合成类引用。"""
+            synthetic_class_override=True, with_full_initializer_prefix=False):
+    """对照依赖加载、次级路由、完整初始化入口前缀及有界类对象模型。"""
     if use_wua not in (0, 1):
         raise ValueError('useWua 试验值只能是 0 或 1')
     if env not in (0, 1, 2):
         raise ValueError('env 试验值只能是 0、1 或 2')
+    if with_full_initializer_prefix and (not with_secondary_router_prefix or not with_native_route):
+        raise ValueError('完整初始化入口前缀需要次级路由及原生登记对照')
     data = read_binary(sample)
     route = verify_native_route(data)
     with ZipFile(sample) as archive:
@@ -389,14 +410,57 @@ def inspect(sample, with_native_route=True, use_wua=0, env=0, with_secondary_rou
         }
         if library['load_status'] or loaded['load_status']:
             raise RuntimeError('补齐库后仍未完成原生模块加载')
-        if with_native_route:
-            probe.cpu.mem_write(probe.heap + 0x200, struct.pack('<Q', probe.heap))
-            probe.cpu.reg_write(UC_ARM64_REG_X22, probe.heap)
+        initializer_prefix = None
+        if with_full_initializer_prefix:
+            # 从函数入口建立自己的栈帧；缺失命令立即停止，不模拟其成功。
+            try:
+                probe.run(0x102ba97b0)
+            except MissingCommand:
+                caller = probe.cpu.reg_read(UC_ARM64_REG_X30)
+                payload = probe.cpu.reg_read(ARGUMENT_REGISTERS[4])
+                if probe.missing_command != [1, 30, 1, 0] or caller != 0x102ba9920:
+                    raise RuntimeError('完整初始化入口的首个依赖与固定样本不符')
+                initializer_prefix = {
+                    'native_entry': '0x102ba97b0',
+                    'first_missing_command': list(probe.missing_command),
+                    'return_address': hex(caller),
+                    'payload_in_synthetic_stack': probe.stack <= payload < probe.stack + 0x100000,
+                    'registration_stage_reached': False,
+                    'gate_flag_at_stop': bytes(probe.cpu.mem_read(0x1069c15b8, 1))[0],
+                    'resumed_after_missing_command': False,
+                }
+                probe.missing_command = None
+            else:
+                raise RuntimeError('完整初始化入口意外完成，需重新核对依赖')
+            initializer_route = verify_initializer_route(data)
+            probe.native_routes[tuple(initializer_route['ids'])] = int(initializer_route['handler'], 16)
+            # 隔离对照显式接入已核对路由；真实 App 的登记时机尚未观测。
             probe.registration_mode = True
             try:
-                probe.run(0x102ba9958, stop=0x102ba9bc4)
+                probe.run(0x102ba97b0)
+            except MissingCommand:
+                initializer_prefix['with_verified_route'] = {
+                    'route': initializer_route,
+                    'next_missing_command': list(probe.missing_command),
+                    'return_address': hex(probe.cpu.reg_read(UC_ARM64_REG_X30)),
+                    'one_registrations': len(probe.registration_records),
+                    'gate_flag_at_stop': bytes(probe.cpu.mem_read(0x1069c15b8, 1))[0],
+                    'complete_initialization': False,
+                }
+                probe.missing_command = None
+            else:
+                raise RuntimeError('接入首项路由后初始化意外完成，需重新核对依赖')
             finally:
                 probe.registration_mode = False
+        if with_native_route:
+            if not with_full_initializer_prefix:
+                probe.cpu.mem_write(probe.heap + 0x200, struct.pack('<Q', probe.heap))
+                probe.cpu.reg_write(UC_ARM64_REG_X22, probe.heap)
+                probe.registration_mode = True
+                try:
+                    probe.run(0x102ba9958, stop=0x102ba9bc4)
+                finally:
+                    probe.registration_mode = False
             routes = dict(probe.registration_records)
             if len(routes) != 15 or routes.get((2, 23, 1, 0)) != 0x102ba9304 or routes.get((2, 23, 18, 0)) != 0x102ba96b0 or struct.unpack('<Q', probe.cpu.mem_read(0x1068fdff0, 8))[0] != probe.heap:
                 raise RuntimeError('One 注册或分发表安装与原生代码不符')
@@ -507,9 +571,11 @@ def inspect(sample, with_native_route=True, use_wua=0, env=0, with_secondary_rou
             'binary_sha256': EXPECTED_SHA256,
             'scope': 'native Unified dependency and raw-ABI synthetic execution boundary; not the Objective-C wrapper, portable signer, or server validation',
             'synthetic_class_reference_override': synthetic_class_override,
+            'class_reference_binding': probe.string_class_binding,
             'without_library': missing, 'library': library, 'with_library': loaded,
             'native_route': {**route, 'enabled': with_native_route},
             'secondary_router_prefix': secondary_router_prefix,
+            'full_initializer_prefix': initializer_prefix,
             'one_runtime_registration': {
                 'handler_count': len(probe.registration_records),
                 'selected_handler': hex(dict(probe.registration_records)[(2, 23, 18, 0)]) if with_native_route else None,
@@ -560,9 +626,11 @@ def main():
     parser.add_argument('--env', type=int, choices=(0, 1, 2), default=0, help='仅比较合成 env=0/1/2 的离线边界')
     parser.add_argument('--with-secondary-router-prefix', action='store_true', help='先执行原生次级路由安装前缀，停在 LLC 模块登记边界')
     parser.add_argument('--without-synthetic-class-override', action='store_true', help='保留类引用槽未绑定状态，观察首个 Objective-C 消息边界')
+    parser.add_argument('--with-full-initializer-prefix', action='store_true', help='从完整 One 初始化入口核对首项路由及后续依赖，需要次级路由前缀')
     args = parser.parse_args()
     print(json.dumps(inspect(args.sample, not args.without_native_route, args.use_wua, args.env,
-                             args.with_secondary_router_prefix, not args.without_synthetic_class_override),
+                             args.with_secondary_router_prefix, not args.without_synthetic_class_override,
+                             args.with_full_initializer_prefix),
                      ensure_ascii=False, indent=2))
 
 

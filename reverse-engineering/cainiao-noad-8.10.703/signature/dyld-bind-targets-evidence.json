@@ -1,0 +1,50 @@
+{
+  "binary_sha256": "d305a955a56094e30bc693249e455fdae9fd8ba04cc2ec66e573ca02bb0e5b61",
+  "address_arithmetic_bits": 64,
+  "bindings": [
+    {
+      "address": "0x1062b3550",
+      "symbol": "_OBJC_CLASS_$_NSString",
+      "ordinal": 29,
+      "flags": 1,
+      "type": 1,
+      "addend": 0,
+      "stream": "bind",
+      "opcode_file_offset": "0x67836cb",
+      "opcode_stream_offset": "0x861b"
+    },
+    {
+      "address": "0x1062c18a0",
+      "symbol": "_OBJC_CLASS_$_NSTextCheckingResult",
+      "ordinal": 29,
+      "flags": 1,
+      "type": 1,
+      "addend": 0,
+      "stream": "bind",
+      "opcode_file_offset": "0x6783703",
+      "opcode_stream_offset": "0x8653"
+    },
+    {
+      "address": "0x1053bb838",
+      "symbol": "_free",
+      "ordinal": 65,
+      "flags": 0,
+      "type": 1,
+      "addend": 0,
+      "stream": "bind",
+      "opcode_file_offset": "0x6797ae5",
+      "opcode_stream_offset": "0x1ca35"
+    },
+    {
+      "address": "0x1053bc078",
+      "symbol": "_malloc",
+      "ordinal": 65,
+      "flags": 0,
+      "type": 1,
+      "addend": 0,
+      "stream": "bind",
+      "opcode_file_offset": "0x6797cd5",
+      "opcode_stream_offset": "0x1cc25"
+    }
+  ]
+}

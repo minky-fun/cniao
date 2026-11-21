@@ -1,0 +1,315 @@
+{
+  "binary_sha256": "d305a955a56094e30bc693249e455fdae9fd8ba04cc2ec66e573ca02bb0e5b61",
+  "scope": "native Unified dependency and raw-ABI synthetic execution boundary; not the Objective-C wrapper, portable signer, or server validation",
+  "synthetic_class_reference_override": true,
+  "class_reference_binding": {
+    "address": "0x1062b3550",
+    "symbol": "_OBJC_CLASS_$_NSString",
+    "ordinal": 29,
+    "flags": 1,
+    "type": 1,
+    "addend": 0,
+    "stream": "bind",
+    "opcode_file_offset": "0x67836cb",
+    "opcode_stream_offset": "0x861b"
+  },
+  "without_library": {
+    "bizid": "lvm_unifiedsec",
+    "source": "0x10669a7c8",
+    "container_bytes": 34317,
+    "bytecode_bytes": 68792,
+    "business_bindings": 17,
+    "load_status": 42,
+    "diagnostic_fields": [
+      42,
+      2
+    ],
+    "missing_library": "lvm_minilibc"
+  },
+  "library": {
+    "bizid": "lvm_minilibc",
+    "source": "0x106672500",
+    "container_bytes": 65119,
+    "bytecode_bytes": 139708,
+    "business_bindings": 0,
+    "load_status": 0
+  },
+  "with_library": {
+    "bizid": "lvm_unifiedsec",
+    "source": "0x10669a7c8",
+    "container_bytes": 34317,
+    "bytecode_bytes": 68792,
+    "business_bindings": 17,
+    "load_status": 0
+  },
+  "native_route": {
+    "ids": [
+      2,
+      23,
+      1,
+      0
+    ],
+    "target": "0x102ba9304",
+    "registration_callsite": "0x102ba9980",
+    "synthetic_registration_table_only": true,
+    "enabled": true
+  },
+  "secondary_router_prefix": {
+    "native_entry": "0x102b9803c",
+    "registrations_before_module_boundary": 22,
+    "next_uninitialized_command": [
+      1,
+      34,
+      13,
+      0
+    ],
+    "installed_by_native_code": true,
+    "synthetic_registration_callbacks": true
+  },
+  "full_initializer_prefix": {
+    "native_entry": "0x102ba97b0",
+    "first_missing_command": [
+      1,
+      30,
+      1,
+      0
+    ],
+    "return_address": "0x102ba9920",
+    "payload_in_synthetic_stack": true,
+    "registration_stage_reached": false,
+    "gate_flag_at_stop": 0,
+    "resumed_after_missing_command": false,
+    "with_verified_route": {
+      "route": {
+        "ids": [
+          1,
+          30,
+          1,
+          0
+        ],
+        "handler": "0x102ab717c",
+        "registration_callsite": "0x102ab6f4c",
+        "synthetic_registration_table": true
+      },
+      "next_missing_command": [
+        1,
+        34,
+        13,
+        0
+      ],
+      "return_address": "0x102ba9cd4",
+      "one_registrations": 15,
+      "gate_flag_at_stop": 0,
+      "complete_initialization": false
+    }
+  },
+  "one_runtime_registration": {
+    "handler_count": 15,
+    "selected_handler": "0x102ba96b0",
+    "registration_path_executed": true,
+    "synthetic_callback_table": true,
+    "router_installed": true,
+    "gate_flag_at_stop": 0,
+    "secondary_error_router_at_stop": "0x200000000"
+  },
+  "raw_abi": {
+    "request_bytes": 216,
+    "output_slots": 6,
+    "input_mode": "security-factors",
+    "input_fields": 22,
+    "use_wua": 0,
+    "env": 0,
+    "env_is_experimental": true,
+    "api_offset": "0x40",
+    "assembled_extend_offset": "0x58",
+    "assembled_extend_modeled": true,
+    "assembled_extend_fixture": "pageId= from absent x-page-url",
+    "auth_code_offset": "0x70",
+    "optional_fields": "zero pointer slots; no device values guessed",
+    "objc_wrapper_conformance_verified": false
+  },
+  "execution": {
+    "vm_status": null,
+    "boundary": {
+      "kind": "secondary_dispatch_unmodeled",
+      "ids": [
+        1,
+        8,
+        2
+      ],
+      "payload_in_synthetic_stack": true,
+      "fifth_argument": 0,
+      "return_address": "0x102b9bb88"
+    },
+    "nonzero_output_slots": [],
+    "error_slot_at_stop": 0,
+    "error_slot_is_final": false,
+    "observed_commands": [
+      [
+        1,
+        37,
+        1,
+        1
+      ],
+      [
+        2,
+        23,
+        1,
+        0
+      ],
+      [
+        2,
+        23,
+        18,
+        0
+      ]
+    ]
+  },
+  "link_only_symbols": [
+    "fchmod",
+    "socketpair"
+  ],
+  "link_only_execution": null,
+  "loader_environment_queries": [
+    "UVM_LD_LIBRARY_PREFIX",
+    "UVM_LD_LIBRARY_SUFFIX",
+    "UVM_LD_LIBRARY_EXTENSION",
+    "UVM_LD_LIBRARY_PATH"
+  ],
+  "extra_import_calls": {
+    "_getenv": 4,
+    "_strncpy": 1
+  },
+  "bounded_objc_calls": {
+    "_objc_msgSend": 4,
+    "_objc_retainAutoreleasedReturnValue": 2,
+    "_NSClassFromString": 1,
+    "_objc_release": 2,
+    "_NSSelectorFromString": 1
+  },
+  "native_stages": {
+    "0x102b8632c": 1,
+    "0x102b878e4": 1,
+    "0x102b879a0": 1
+  },
+  "native_handler_input": {
+    "first_small_value": 0,
+    "second_small_value": 0,
+    "third_small_value": 0,
+    "is_outer_request": false,
+    "in_synthetic_stack": false,
+    "allocation_origin": "0x102a53414",
+    "allocation_offset": 259832,
+    "allocation_bytes": 262144
+  },
+  "unified_image_copy_bytes": 68792,
+  "unified_image_word_zero_phases": {
+    "after_alloc": {
+      "62712": true,
+      "62720": true
+    },
+    "before_copy": {
+      "62712": true,
+      "62720": true
+    },
+    "after_copy": {
+      "62712": false,
+      "62720": false
+    },
+    "after_load": {
+      "62712": true,
+      "62720": true
+    }
+  },
+  "unified_image_load_writers": {
+    "0x102a5dab8": 16
+  },
+  "vm_field_writers": [
+    {
+      "field_offset": 0,
+      "last_writer": "0x102a2bb64",
+      "vm_instruction_allocation_origin": "0x102a5e330",
+      "vm_instruction_allocation_offset": 239048,
+      "vm_instruction_allocation_bytes": 299848,
+      "allocated_during_unified_load": true,
+      "source_register_allocation_origin": "0x102a5346c",
+      "source_register_allocation_offset": 256,
+      "source_register_last_writer": "0x102a2b1fc",
+      "source_register_vm_instruction_allocation_offset": 239176,
+      "source_register_write_count": 18,
+      "source_load_target_allocation_origin": null,
+      "source_load_target_allocation_offset": null,
+      "source_load_target_sdk_context_offset": null,
+      "source_load_target_image_address": null,
+      "source_load_target_zero_before_run": null,
+      "source_load_target_write_count_during_run": null,
+      "write_count": 1
+    },
+    {
+      "field_offset": 8,
+      "last_writer": "0x102a2bb64",
+      "vm_instruction_allocation_origin": "0x102a5e330",
+      "vm_instruction_allocation_offset": 239032,
+      "vm_instruction_allocation_bytes": 299848,
+      "allocated_during_unified_load": true,
+      "source_register_allocation_origin": "0x102a5346c",
+      "source_register_allocation_offset": 88,
+      "source_register_last_writer": "0x102a2ba1c",
+      "source_register_vm_instruction_allocation_offset": 238968,
+      "source_register_write_count": 2,
+      "source_load_target_allocation_origin": "0x102a5e330",
+      "source_load_target_allocation_offset": 62712,
+      "source_load_target_sdk_context_offset": null,
+      "source_load_target_image_address": null,
+      "source_load_target_zero_before_run": true,
+      "source_load_target_write_count_during_run": 0,
+      "write_count": 1
+    },
+    {
+      "field_offset": 16,
+      "last_writer": "0x102a2bb64",
+      "vm_instruction_allocation_origin": "0x102a5e330",
+      "vm_instruction_allocation_offset": 239016,
+      "vm_instruction_allocation_bytes": 299848,
+      "allocated_during_unified_load": true,
+      "source_register_allocation_origin": "0x102a5346c",
+      "source_register_allocation_offset": 192,
+      "source_register_last_writer": "0x102a2ba1c",
+      "source_register_vm_instruction_allocation_offset": 238952,
+      "source_register_write_count": 2,
+      "source_load_target_allocation_origin": "0x102a5e330",
+      "source_load_target_allocation_offset": 62720,
+      "source_load_target_sdk_context_offset": null,
+      "source_load_target_image_address": null,
+      "source_load_target_zero_before_run": true,
+      "source_load_target_write_count_during_run": 0,
+      "write_count": 1
+    }
+  ],
+  "secondary_router_callbacks": [
+    {
+      "context_is_null": true,
+      "second_small_value": 0,
+      "caller": "0x102ba93c4"
+    }
+  ],
+  "execution_limits": {
+    "timeout_per_run_us": 40000000,
+    "instruction_limit_per_run": 50000000
+  },
+  "synthetic_dependencies": [
+    "explicit nonzero clock and UTC timezone",
+    "empty synthetic SDK state directory",
+    "single-thread locks/TLS and deferred frees",
+    "limited Objective-C bundle model",
+    "four loader environment variables explicitly unset without reading host environment",
+    "fchmod/socketpair link-only slots trap if executed"
+  ],
+  "monitor_calls_with_omitted_side_effects": 10,
+  "private_values_exported": false,
+  "network_requests_sent": 0,
+  "sdk_initialization_complete": false,
+  "complete_portable_signer": false,
+  "server_verified": false,
+  "iphone_verified": false
+}
