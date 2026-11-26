@@ -6,7 +6,6 @@ import {
   ProgressView,
   ScrollView,
   Text,
-  VideoPlaybackPlayer,
   VStack,
   ZStack,
   useEffect,
@@ -32,12 +31,12 @@ import {
   type OfflineLoadOptions,
 } from "../core/playbackSource"
 import type { PlayerData } from "../core/types"
-import { retainPipPlayer, retainPipVideoController, setPipPlaybackActive } from "../core/playbackState"
+import { retainPipPlayer, setPipPlaybackActive } from "../core/playbackState"
 import { CoverImage, ErrorView, FILL_LEADING, LoadingView, PAGE_FRAME, SERIES_SURFACE } from "./Common"
 import { EpisodeGrid } from "./EpisodeGrid"
 import { FavoriteButton } from "./FavoriteButton"
 
-// 内嵌播放器使用统一高度，并明确约束新版播放器自身的视图尺寸。
+// 横竖视频统一使用原生播放器，内嵌高度保持 220。
 const PLAYER_HEIGHT = 220
 
 const PLAY_AFTER_MOUNT_MS = 120
@@ -46,14 +45,12 @@ const PREPARE_PROGRESS_STEP = 0.05
 
 const [scriptingMajor, scriptingMinor, scriptingPatch] = Device.appVersion.split(".").map(Number)
 
-// 视频播放控制从 Scripting 3.2.3 起提供，后续版本继续使用原生全屏入口。
-const USE_VIDEO_PLAYBACK_CONTROLLER = (
+// 保留已验证版本的方向控制，竖视频进入原生全屏前限定竖屏。
+const CAN_ADAPT_ORIENTATION = (
   scriptingMajor > 3
   || (scriptingMajor === 3 && (scriptingMinor > 2 || (scriptingMinor === 2 && scriptingPatch >= 3)))
 )
   && Device.isiPhone
-  && typeof VideoPlaybackController === "function"
-  && typeof VideoPlaybackPlayer === "function"
 
 const STAGE_LABEL: Record<PrepareProgress["stage"], string> = {
   fetching: "正在获取播放信息",
@@ -82,8 +79,6 @@ export function PlayerView({
   const [errorMessage, setErrorMessage] = useState("")
 
   const [player] = useState(() => new AVPlayer())
-  const [videoController] = useState<VideoPlaybackController | null>(() =>
-    USE_VIDEO_PLAYBACK_CONTROLLER ? new VideoPlaybackController() : null)
   const pipStatus = useObservable<PIPStatus>(null)
 
   const loadedSourceRef = useRef("")
@@ -105,16 +100,11 @@ export function PlayerView({
 
   const [isPlayerLoaded, setIsPlayerLoaded] = useState(false)
   const [videoSize, setVideoSize] = useState<{ width: number; height: number } | null>(null)
-  const [isFullscreen, setIsFullscreen] = useState(false)
-  const useAVPlayerView = !videoController || (videoSize !== null && videoSize.width <= videoSize.height)
-  const useAVPlayerViewRef = useRef(useAVPlayerView)
-  useAVPlayerViewRef.current = useAVPlayerView
-
   const pipValue = pipStatus.value
 
   const isPipActive = pipValue === "willStart" || pipValue === "didStart"
   const isPipActiveRef = useRef(false)
-  if (useAVPlayerView) isPipActiveRef.current = isPipActive
+  isPipActiveRef.current = isPipActive
 
   useEffect(() => {
     if (pipValue === "willStart" || pipValue === "didStart") {
@@ -160,8 +150,7 @@ export function PlayerView({
     const seq = requestSeqRef.current + 1
     requestSeqRef.current = seq
 
-    if (useAVPlayerView) player.pause()
-    else videoController?.pause()
+    player.pause()
     clearPrepareProgress()
     setErrorMessage("")
     setSwitchLabel("正在切换")
@@ -177,20 +166,17 @@ export function PlayerView({
 
         if (isStale()) return
 
-        if (!videoController && !player.setSource(url)) {
+        if (!player.setSource(url)) {
           throw new Error(`无法装载第 ${data.seriesDetail.vid_list.indexOf(vid) + 1} 集`)
         }
-        if (!videoController) loadedSourceRef.current = url
+        loadedSourceRef.current = url
 
         setData(prev => (prev ? applyOfflineSource(prev, vid, url, meta) : prev))
 
-        if (videoController) {
-          setVideoSize(null)
-          setIsPlayerLoaded(false)
-        }
+        setVideoSize(null)
         setCurrentVid(vid)
         setSource(url)
-        if (!videoController) player.play()
+        player.play()
       })
       .catch(error => {
         if (isStale()) return
@@ -199,24 +185,22 @@ export function PlayerView({
         setErrorMessage(error instanceof Error ? error.message : String(error))
 
         const fallback = loadedSourceRef.current
-        if (videoController && !useAVPlayerView) {
-          if (fallback) void videoController.play().catch(() => {})
-        } else if (fallback && player.setSource(fallback)) player.play()
+        if (fallback && player.setSource(fallback)) player.play()
       })
       .finally(() => {
         if (!isStale()) setSwitchLabel("")
       })
     },
-    [data, currentVid, seriesId, player, videoController, useAVPlayerView, clearPrepareProgress, updatePrepareProgress]
+    [data, currentVid, seriesId, player, clearPrepareProgress, updatePrepareProgress]
   )
 
   /** 加载现有解密缓存及真实剧集信息。 */
   const applyOfflineLoad = async (vid: string, options: OfflineLoadOptions = {}) => {
-    const { data: offlineData, meta } = await loadOfflinePlayerData(seriesId, vid, {
+    const { data: offlineData } = await loadOfflinePlayerData(seriesId, vid, {
       ...options,
       onProgress: updatePrepareProgress,
     })
-    if (videoController) setVideoSize(null)
+    setVideoSize(null)
     setIsPlayerLoaded(false)
     setData(offlineData)
     setCurrentVid(vid)
@@ -291,37 +275,25 @@ export function PlayerView({
     }
   }, [])
 
+  /** 将本地视频交给稳定的 AVPlayer 实例，重复加载缓存时恢复可见状态。 */
   useEffect(() => {
-    if (!useAVPlayerView) return
     if (!source || !isAudioReady) return
-    if (loadedSourceRef.current === source) return
+    if (loadedSourceRef.current === source) {
+      setIsPlayerLoaded(true)
+      return
+    }
 
     if (player.setSource(source)) {
       loadedSourceRef.current = source
       setIsPlayerLoaded(true)
+    } else {
+      setErrorMessage("无法装载视频")
     }
-  }, [player, useAVPlayerView, source, isAudioReady])
-
-  useEffect(() => {
-    if (!videoController || !source || !isAudioReady || !videoSize || useAVPlayerView) return
-    let cancelled = false
-    if (!loadedSourceRef.current) setIsPlayerLoaded(false)
-    videoController.open(source, { backend: "system" })
-      .then(() => {
-        if (cancelled) return
-        loadedSourceRef.current = source
-        setIsPlayerLoaded(true)
-        return videoController.play()
-      })
-      .catch(error => {
-        if (!cancelled) setErrorMessage(error instanceof Error ? error.message : String(error))
-      })
-    return () => { cancelled = true }
-  }, [videoController, source, isAudioReady, videoSize?.width, videoSize?.height, useAVPlayerView])
+  }, [player, source, isAudioReady])
 
   // 按视频轨道的自然尺寸和文件旋转信息计算实际显示宽高。
   useEffect(() => {
-    if (!videoController || !source) return
+    if (!CAN_ADAPT_ORIENTATION || !source) return
     let cancelled = false
     const asset = new AVAsset(source)
 
@@ -341,10 +313,9 @@ export function PlayerView({
       .finally(() => asset.dispose())
 
     return () => { cancelled = true }
-  }, [videoController, source])
+  }, [source])
 
   useEffect(() => {
-    if (!useAVPlayerView) return
     if (!isPlayerLoaded) return
 
     player.onReadyToPlay = () => {
@@ -358,7 +329,7 @@ export function PlayerView({
       clearTimeout(timer)
       player.onReadyToPlay = undefined
     }
-  }, [player, useAVPlayerView, isPlayerLoaded, surfaceKey])
+  }, [player, isPlayerLoaded, surfaceKey])
 
   useEffect(() => {
     const detail = data?.seriesDetail
@@ -435,45 +406,30 @@ export function PlayerView({
     if (pipValue === "didStop") setSurfaceKey(key => key + 1)
   }, [pipValue])
 
+  /** 竖视频限定竖屏，其余方向交给原生全屏与用户方向设置处理。 */
   useEffect(() => {
-    if (!videoController) return
-    /** 将新版播放器的画中画状态同步到现有脚本生命周期。 */
-    const off = videoController.on("pictureInPicture", state => {
-      isPipActiveRef.current = state.active
-      setPipPlaybackActive(state.active)
-    })
-    return off
-  }, [videoController])
-
-  useEffect(() => {
-    if (!videoController) return
+    if (!CAN_ADAPT_ORIENTATION) return
     if (videoSize && videoSize.width < videoSize.height) {
       // 竖视频在进入原生全屏前就限定竖屏，避免全屏呈现先选择横屏。
       Device.supportedInterfaceOrientations = ["portrait"]
-    } else if (isFullscreen && videoSize && videoSize.width > videoSize.height) {
-      Device.supportedInterfaceOrientations = ["landscape"]
     } else {
       Device.supportedInterfaceOrientations = Device.userConfiguredInterfaceOrientations
     }
     return () => {
       Device.supportedInterfaceOrientations = Device.userConfiguredInterfaceOrientations
     }
-  }, [videoController, isFullscreen, videoSize?.width, videoSize?.height])
+  }, [videoSize?.width, videoSize?.height])
 
   useEffect(() => {
     return () => {
       if (isPipActiveRef.current) {
-        if (useAVPlayerViewRef.current) retainPipPlayer(player)
-        else if (videoController) retainPipVideoController(videoController)
+        retainPipPlayer(player)
       } else {
         setPipPlaybackActive(false)
       }
-      if (videoController && (!isPipActiveRef.current || useAVPlayerViewRef.current)) {
-        void videoController.dispose().catch(() => {})
-      }
-      if (!isPipActiveRef.current || !useAVPlayerViewRef.current) player.dispose()
+      if (!isPipActiveRef.current) player.dispose()
     }
-  }, [player, videoController])
+  }, [player])
 
   const switchEpisodeRef = useRef(switchEpisode)
   switchEpisodeRef.current = switchEpisode
@@ -498,16 +454,15 @@ export function PlayerView({
       }
     }
 
-    if (videoController && !useAVPlayerView) return videoController.on("ended", advance)
     player.onEnded = advance
 
     return () => {
       player.onEnded = undefined
     }
-  }, [player, videoController, useAVPlayerView])
+  }, [player])
 
   const isPlayerBusy = isLoading || prepareLabel !== "" || switchLabel !== ""
-    || (!!videoController && !!source && !isPlayerLoaded && !errorMessage)
+    || (!!source && !isPlayerLoaded && !errorMessage)
 
   return (
     <VStack
@@ -550,23 +505,7 @@ export function PlayerView({
         frame={{ maxWidth: "infinity", minHeight: PLAYER_HEIGHT, maxHeight: PLAYER_HEIGHT }}
         background="black"
       >
-        {isPlayerLoaded && videoController && !useAVPlayerView ? (
-          <VideoPlaybackPlayer
-            controller={videoController}
-            title={data?.seriesDetail.series_name}
-            language="zh"
-            videoGravity="resizeAspect"
-            autoHideDelay={isFullscreen ? 1 : 3}
-            showFullscreenButton={true}
-            onFullscreenChange={setIsFullscreen}
-            onError={error => setErrorMessage(error instanceof Error ? error.message : String(error))}
-            frame={{
-              maxWidth: "infinity",
-              minHeight: PLAYER_HEIGHT,
-              maxHeight: PLAYER_HEIGHT,
-            }}
-          />
-        ) : isPlayerLoaded ? (
+        {isPlayerLoaded ? (
           <AVPlayerView
             key={surfaceKey}
             player={player}
