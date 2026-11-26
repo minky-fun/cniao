@@ -13,7 +13,7 @@
     "pt": "Explore e assista séries curtas com recomendações, rankings, categorias, busca, reprodução contínua, histórico e limite de cache ajustável."
   },
   "color": "rgba(238, 92, 98,1)",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "runInApp": false,
   "name": "HG 短剧",
   "icon": "play.rectangle.fill",
