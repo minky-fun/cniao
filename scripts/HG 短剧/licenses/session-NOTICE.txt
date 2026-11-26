@@ -1,0 +1,5 @@
+Session protocol adaptation: core/sessionCodec.ts
+Reference: https://github.com/jackotom/hongguo-drama
+Reference license: GPL-3.0; copy in session-GPL-3.0.txt.
+Original Android SDK input: sdk-app-config.encoded (immutable app configuration, not a saved user session).
+Existing metasec image and cipher primitives are reused.

@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
-    """收集嵌套模块，校验元数据和源码后原子替换安装包。"""
+    """收集嵌套模块及会话验证资源，校验元数据和源码后原子替换安装包。"""
     source = (ROOT / 'scripts/HG 短剧').resolve()
     metadata = json.loads((source / 'script.json').read_text())
     if metadata['name'] != 'HG 短剧' or metadata['entry'] != 'index.tsx':
@@ -18,7 +18,8 @@ def main():
             raise ValueError('脚本元数据缺失: ' + field)
     required = {'script.json', 'index.tsx'}
     required.update(f'assets/phone-device-step-{step}.jpg' for step in range(1, 6))
-    required.add('assets/metasec-image.bin.gz')
+    required.update({'assets/metasec-image.bin.gz', 'assets/sdk-app-config.encoded',
+                     'licenses/session-GPL-3.0.txt', 'licenses/session-NOTICE.txt'})
     pending = ['index.tsx']
     imports = re.compile(
         r'''\bfrom\s+["']([^"']+)["']|\bimport\s*(?:\(\s*)?["']([^"']+)["']'''

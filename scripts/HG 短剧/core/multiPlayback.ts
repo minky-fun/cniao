@@ -1,7 +1,7 @@
 import { fetch } from "scripting"
+import { fetchSessionVideoModel } from "./sessionPlayback"
 import { HttpError } from "./http"
 import { getCustomPlaybackDevice } from "./customPlaybackDevice"
-import { getIdentity } from "./singlePlayback"
 import { signPlaybackV5 } from "./medusaV5"
 
 const ENDPOINT = "https://api5-normal-sinfonlineb.fqnovel.com/novel/player/multi_video_model/player/v1"
@@ -14,14 +14,13 @@ const QUERY: Record<string, string> = {
   update_version_code: "71332", version_code: "71332", version_name: "7.4.3.32",
 }
 
-/** 用桌面端 1.2.27 的 V5 签名与请求结构获取单集播放模型。 */
+/** 优先使用已配置设备；默认设备通过新版 SDI 会话获取播放模型。 */
 export async function fetchMultiVideoModel(videoId: string): Promise<string> {
   const custom = getCustomPlaybackDevice()
   let lastError = new HttpError("视频接口返回空响应，请稍后重试", 0)
   for (let attempt = 0; attempt < (custom ? 2 : 1); attempt++) {
-    const device = custom && attempt === 0
-      ? { deviceId: custom.did, installId: custom.iid }
-      : await getIdentity()
+    if (!custom || attempt > 0) return fetchSessionVideoModel(videoId)
+    const device = { deviceId: custom.did, installId: custom.iid }
     const body = JSON.stringify({
       biz_param: { detail_page_version: 0, device_level: 4, disable_digg_stat: false,
         need_all_video_definition: true, need_mp4_align: false, use_os_player: false,

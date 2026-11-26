@@ -154,8 +154,13 @@ export async function fetchEncryptedStreams(videoId: string): Promise<EncryptedS
   let embedded: string
   try {
     embedded = await fetchMultiVideoModel(videoId)
-  } catch {
-    embedded = await fetchSingleVideoModel(videoId)
+  } catch (error) {
+    try {
+      embedded = await fetchSingleVideoModel(videoId)
+    } catch {
+      // Preserve the primary session error when the legacy interface also fails.
+      throw error
+    }
   }
 
   let payload: VideoModelPayload
