@@ -1,0 +1,384 @@
+{
+  "without_bundle_descriptor": {
+    "binary_sha256": "d305a955a56094e30bc693249e455fdae9fd8ba04cc2ec66e573ca02bb0e5b61",
+    "scope": "synthetic 10501 main-thread continuation with deferred background work",
+    "bundle_source": {
+      "source": "mainBundle.bundleIdentifier",
+      "encoding": "UTF-8",
+      "length_includes_nul": true,
+      "config_offset": "0x40",
+      "descriptor_offset": 0,
+      "objc_messages_executed": false,
+      "native_data_flow_slices_executed": true
+    },
+    "bundle_descriptor_provided": false,
+    "fixture": {
+      "config_bytes": 104,
+      "config_first_value": 3,
+      "auth_code": "public synthetic fixture",
+      "other_descriptors": "absent",
+      "bundle_id_source": "IPA Info.plist"
+    },
+    "boundary": {
+      "kind": "runtime_boundary",
+      "reason": "消息超出主程序包标识的明确模型",
+      "native_pc": "0x104431844",
+      "return_address": "0x102a71a5c",
+      "imported_function": "_objc_msgSend",
+      "selector": "stringWithUTF8String:"
+    },
+    "reached_sites": [
+      "x17_from_input",
+      "runtime_byte_write",
+      "config_table_lookup",
+      "sdk_constructor_call"
+    ],
+    "native_registration_count": 66,
+    "native_dispatches": [
+      [
+        1,
+        21,
+        2,
+        0
+      ],
+      [
+        1,
+        21,
+        2,
+        0
+      ],
+      [
+        1,
+        11,
+        13,
+        0
+      ],
+      [
+        1,
+        11,
+        13,
+        0
+      ],
+      [
+        1,
+        1,
+        3,
+        0
+      ],
+      [
+        1,
+        1,
+        8,
+        0
+      ],
+      [
+        1,
+        1,
+        8,
+        0
+      ]
+    ],
+    "native_lookup_results": [
+      {
+        "ids": [
+          1,
+          21,
+          2
+        ],
+        "status": 121029905
+      },
+      {
+        "ids": [
+          1,
+          21,
+          2
+        ],
+        "status": 121029905
+      },
+      {
+        "ids": [
+          1,
+          11,
+          13
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          11,
+          13
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          1,
+          3
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          1,
+          8
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          1,
+          8
+        ],
+        "status": 0
+      }
+    ],
+    "field_trace": [
+      {
+        "site": "config_lookup",
+        "state": 144,
+        "config_offset": 64,
+        "base_is_fixture_config": true
+      },
+      {
+        "site": "sdk_constructor",
+        "stack_argument_present": false,
+        "stack_argument_is_bundle_cstring": false
+      }
+    ],
+    "native_sdk_global_write_reached": true,
+    "sdk_context_present": true,
+    "sdk_bundle_field_present": false,
+    "sdk_bundle_callback_matches_ipa_bundle": false,
+    "deferred_thread": {
+      "entry": "0x102adc70c",
+      "argument_is_null": true,
+      "executed": false
+    },
+    "thread_attributes_destroyed": true,
+    "deferred_gcd_blocks": [
+      {
+        "block": "0x105531678",
+        "delay_nanoseconds": 3000000000,
+        "executed": false
+      }
+    ],
+    "class_queries": [
+      {
+        "class": "TBCrashReporterMonitor",
+        "declared_in_main_image": true
+      }
+    ],
+    "synthetic_dependencies": [
+      "single main-thread schedule",
+      "one worker created but not executed",
+      "one delayed GCD block queued but not executed",
+      "thread attribute success model from existing probe",
+      "fixed zero arc4random and explicit synthetic clock",
+      "existing bounded file and Objective-C models"
+    ],
+    "helper_object_present": false,
+    "sdk_initialization_complete": false,
+    "signature_generated": false,
+    "network_requests_sent": 0,
+    "private_values_exported": false,
+    "iphone_verified": false
+  },
+  "with_bundle_descriptor": {
+    "binary_sha256": "d305a955a56094e30bc693249e455fdae9fd8ba04cc2ec66e573ca02bb0e5b61",
+    "scope": "synthetic 10501 main-thread continuation with deferred background work",
+    "bundle_source": {
+      "source": "mainBundle.bundleIdentifier",
+      "encoding": "UTF-8",
+      "length_includes_nul": true,
+      "config_offset": "0x40",
+      "descriptor_offset": 0,
+      "objc_messages_executed": false,
+      "native_data_flow_slices_executed": true
+    },
+    "bundle_descriptor_provided": true,
+    "fixture": {
+      "config_bytes": 104,
+      "config_first_value": 3,
+      "auth_code": "public synthetic fixture",
+      "other_descriptors": "absent",
+      "bundle_id_source": "IPA Info.plist"
+    },
+    "boundary": {
+      "kind": "runtime_boundary",
+      "reason": "消息超出主程序包标识的明确模型",
+      "native_pc": "0x104431844",
+      "return_address": "0x102a71a5c",
+      "imported_function": "_objc_msgSend",
+      "selector": "stringWithUTF8String:"
+    },
+    "reached_sites": [
+      "x17_from_input",
+      "runtime_byte_write",
+      "config_table_lookup",
+      "constructor_stack_argument_write",
+      "sdk_constructor_call"
+    ],
+    "native_registration_count": 66,
+    "native_dispatches": [
+      [
+        1,
+        21,
+        2,
+        0
+      ],
+      [
+        1,
+        21,
+        2,
+        0
+      ],
+      [
+        1,
+        11,
+        13,
+        0
+      ],
+      [
+        1,
+        11,
+        13,
+        0
+      ],
+      [
+        1,
+        1,
+        3,
+        0
+      ],
+      [
+        1,
+        1,
+        8,
+        0
+      ],
+      [
+        1,
+        1,
+        8,
+        0
+      ]
+    ],
+    "native_lookup_results": [
+      {
+        "ids": [
+          1,
+          21,
+          2
+        ],
+        "status": 121029905
+      },
+      {
+        "ids": [
+          1,
+          21,
+          2
+        ],
+        "status": 121029905
+      },
+      {
+        "ids": [
+          1,
+          11,
+          13
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          11,
+          13
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          1,
+          3
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          1,
+          8
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          1,
+          8
+        ],
+        "status": 0
+      }
+    ],
+    "field_trace": [
+      {
+        "site": "config_lookup",
+        "state": 144,
+        "config_offset": 64,
+        "base_is_fixture_config": true
+      },
+      {
+        "site": "descriptor_lookup",
+        "state": 132,
+        "descriptor_offset": 0
+      },
+      {
+        "site": "sdk_constructor",
+        "stack_argument_present": true,
+        "stack_argument_is_bundle_cstring": true
+      }
+    ],
+    "native_sdk_global_write_reached": true,
+    "sdk_context_present": true,
+    "sdk_bundle_field_present": true,
+    "sdk_bundle_callback_matches_ipa_bundle": true,
+    "deferred_thread": {
+      "entry": "0x102adc70c",
+      "argument_is_null": true,
+      "executed": false
+    },
+    "thread_attributes_destroyed": true,
+    "deferred_gcd_blocks": [
+      {
+        "block": "0x105531678",
+        "delay_nanoseconds": 3000000000,
+        "executed": false
+      }
+    ],
+    "class_queries": [
+      {
+        "class": "TBCrashReporterMonitor",
+        "declared_in_main_image": true
+      }
+    ],
+    "synthetic_dependencies": [
+      "single main-thread schedule",
+      "one worker created but not executed",
+      "one delayed GCD block queued but not executed",
+      "thread attribute success model from existing probe",
+      "fixed zero arc4random and explicit synthetic clock",
+      "existing bounded file and Objective-C models"
+    ],
+    "helper_object_present": false,
+    "sdk_initialization_complete": false,
+    "signature_generated": false,
+    "network_requests_sent": 0,
+    "private_values_exported": false,
+    "iphone_verified": false
+  }
+}

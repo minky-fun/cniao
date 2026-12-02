@@ -40,6 +40,7 @@ class LLCInitProbe(RouterInitProbe):
     def __init__(self, *args, **kwargs):
         """核对桥接类元数据并缓存实现地址，不执行其方法。"""
         super().__init__(*args, **kwargs)
+        self.nsstring_class = self.synthetic_string_receiver
         self.llc_handler_entered = False
         self.llc_handler_returned = False
         self.last_vm_status = None
