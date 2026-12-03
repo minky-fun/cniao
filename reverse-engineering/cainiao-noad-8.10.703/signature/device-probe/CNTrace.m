@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
 #import <dispatch/dispatch.h>
 #import <mach-o/dyld.h>
 #import <mach-o/loader.h>
@@ -40,9 +41,23 @@ static bool unified_factors_hooked;
 static bool unified_factors_returns_object;
 static bool image_matches;
 static pthread_mutex_t hook_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t snapshot_lock = PTHREAD_MUTEX_INITIALIZER;
+static unsigned snapshot_sequence;
+static unsigned unified_snapshot_count;
+static pthread_mutex_t sample_lock = PTHREAD_MUTEX_INITIALIZER;
+const char CNTraceBuild[] = "CNTrace:9:sdk-metadata";
 
 static void install_hooks(void);
 static void trace_event(const char *event, uint64_t value);
+
+// Copy bounded bytes through Mach so stale or unavailable guest pointers cannot fault the probe.
+static bool read_bytes(uintptr_t address, void *value, size_t size) {
+    if (address == 0 || size == 0 || size > 256) return false;
+    vm_size_t bytes_read = 0;
+    kern_return_t result = vm_read_overwrite(mach_task_self(), (vm_address_t)address,
+                                             size, (vm_address_t)value, &bytes_read);
+    return result == KERN_SUCCESS && bytes_read == size;
+}
 
 // Read a pointer from this process without dereferencing an unverified address.
 static bool read_pointer(uintptr_t address, uintptr_t *value) {
@@ -66,6 +81,84 @@ static void trace_event(const char *event, uint64_t value) {
                           (unsigned long long)value);
     if (length > 0 && (size_t)length < sizeof(line)) (void)write(fd, line, (size_t)length);
     close(fd);
+}
+
+// Give each fixed metadata field a bounded numeric event without logging pointers or values.
+static void trace_field_event(const char *prefix, const char *suffix, uint64_t value) {
+    char event[96];
+    int length = snprintf(event, sizeof(event), "%s_%s", prefix, suffix);
+    if (length > 0 && (size_t)length < sizeof(event)) trace_event(event, value);
+}
+
+// Inspect only the verified wrapper header and compare masked public metadata without decoding it into a log.
+static void trace_public_metadata(uintptr_t context, uintptr_t offset, const char *prefix,
+                                  uintptr_t method_offset, uintptr_t expected_method, NSString *expected) {
+    uintptr_t field = 0, method = 0;
+    bool field_readable = read_pointer(context + offset, &field);
+    bool method_readable = read_pointer(context + method_offset, &method);
+    uintptr_t slide = (uintptr_t)_dyld_get_image_vmaddr_slide(0);
+    bool method_matches = method_readable && method == expected_method + slide;
+    trace_field_event(prefix, "slot_readable", field_readable);
+    trace_field_event(prefix, "present", field_readable && field != 0);
+    trace_field_event(prefix, "callback_matches", method_matches);
+    if (!field_readable || field == 0 || !method_matches) return;
+    struct { uintptr_t bytes; int32_t length; uint32_t capacity; } header = {0};
+    bool header_readable = read_bytes(field, &header, sizeof(header));
+    bool bounded = header_readable && header.length >= 0 && header.length <= 256
+                   && (uint32_t)header.length <= header.capacity;
+    trace_field_event(prefix, "header_readable", header_readable);
+    trace_field_event(prefix, "length_bounded", bounded);
+    if (!bounded) return;
+    trace_field_event(prefix, "length", (uint32_t)header.length);
+    if (expected == nil || ![expected isKindOfClass:[NSString class]]) return;
+    const char *candidate = [expected UTF8String];
+    if (candidate == NULL) return;
+    size_t candidate_length = strnlen(candidate, 257);
+    trace_field_event(prefix, "source_available", candidate_length <= 256);
+    if (candidate_length > 256) return;
+    unsigned char key = 0, masked[256] = {0};
+    bool key_readable = read_bytes(0x1068f9ea5 + slide, &key, sizeof(key));
+    bool buffer_readable = header.length == 0 || read_bytes(header.bytes, masked, (size_t)header.length);
+    trace_field_event(prefix, "buffer_readable", buffer_readable);
+    trace_field_event(prefix, "runtime_byte_readable", key_readable);
+    if (!buffer_readable || !key_readable) return;
+    bool matches = candidate_length == (size_t)header.length;
+    for (size_t index = 0; matches && index < candidate_length; index++) {
+        matches = masked[index] == ((unsigned char)candidate[index] ^ key);
+    }
+    trace_field_event(prefix, "matches_source", matches);
+}
+
+// Snapshot verified SDK fields at bounded lifecycle points; never call SDK callbacks or change their slots.
+static void trace_sdk_snapshot(unsigned stage) {
+    if (!image_matches) return;
+    if (pthread_mutex_trylock(&snapshot_lock) != 0) {
+        trace_event("snapshot_skipped_busy", stage);
+        return;
+    }
+    unsigned sequence = ++snapshot_sequence;
+    trace_event("snapshot_begin", sequence);
+    trace_event("snapshot_stage", stage);
+    uintptr_t slide = (uintptr_t)_dyld_get_image_vmaddr_slide(0);
+    uintptr_t context = 0, helper = 0;
+    bool readable = read_pointer(0x1068f9e78 + slide, &context);
+    trace_event("snapshot_sdk_readable", readable);
+    trace_event("snapshot_sdk_present", readable && context != 0);
+    bool helper_readable = read_pointer(0x1068f1bc0 + slide, &helper);
+    trace_event("snapshot_helper_present", helper_readable && helper != 0);
+    if (readable && context != 0) {
+        @autoreleasepool {
+            NSBundle *bundle = [NSBundle mainBundle];
+            trace_public_metadata(context, 0xa8, "sdk_a8", 0xb0, 0x102a715f4, bundle.bundleIdentifier);
+            id version = [bundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+            trace_public_metadata(context, 0xb8, "sdk_b8", 0xc0, 0x102a71610,
+                                  [version isKindOfClass:[NSString class]] ? version : nil);
+            trace_public_metadata(context, 0xc8, "sdk_c8", 0xd0, 0x102a7162c, [UIDevice currentDevice].systemVersion);
+            trace_public_metadata(context, 0xd8, "sdk_d8", 0xe0, 0x102a71648, nil);
+        }
+    }
+    trace_event("snapshot_end", sequence);
+    pthread_mutex_unlock(&snapshot_lock);
 }
 
 // Check the main executable UUID before installing hooks for this fixed IPA.
@@ -119,6 +212,7 @@ static uintptr_t traced_main_initialize(id self, SEL selector, uintptr_t input) 
     uintptr_t result = main_initialize_original(self, selector, input);
     trace_event("main_return_nonzero", result != 0);
     trace_sdk_state();
+    trace_sdk_snapshot(1);
     return result;
 }
 
@@ -128,6 +222,7 @@ static uintptr_t traced_middle_initialize(id self, SEL selector, uintptr_t input
     uintptr_t result = middle_initialize_original(self, selector, input);
     trace_event("middle_return_nonzero", result != 0);
     trace_sdk_state();
+    trace_sdk_snapshot(2);
     return result;
 }
 
@@ -145,9 +240,13 @@ static uintptr_t traced_security_private_initialize(id self, SEL selector, uintp
     trace_event("main_class_at_private", objc_getClass("MainPlugin") != Nil);
     trace_event("middle_class_at_private", objc_getClass("MiddleTierPlugin") != Nil);
     install_hooks();
+    trace_event("private_auth_input_present", auth_code != 0);
+    trace_event("private_bundle_input_present", bundle_path != 0);
+    trace_sdk_snapshot(3);
     uintptr_t result = security_private_initialize_original(self, selector, auth_code, bundle_path);
     trace_event("security_private_return_positive", (intptr_t)result > 0);
     trace_sdk_state();
+    trace_sdk_snapshot(4);
     return result;
 }
 
@@ -208,6 +307,10 @@ static uintptr_t traced_wua(id self, SEL selector, uintptr_t request, uintptr_t 
 // Observe whether UnifiedSecurity supplies security factors for the request.
 static uintptr_t traced_unified_factors(id self, SEL selector, uintptr_t request, uintptr_t error) {
     trace_event("unified_factors_enter", true);
+    pthread_mutex_lock(&sample_lock);
+    bool sample = unified_snapshot_count++ < 2;
+    pthread_mutex_unlock(&sample_lock);
+    if (sample) trace_sdk_snapshot(5);
     uintptr_t result = unified_factors_original(self, selector, request, error);
     trace_event("unified_factors_return_nonzero", result != 0);
     bool is_dictionary = unified_factors_returns_object && result != 0 && [(id)result isKindOfClass:[NSDictionary class]];
@@ -225,6 +328,7 @@ static uintptr_t traced_unified_factors(id self, SEL selector, uintptr_t request
         trace_event("unified_x_mini_wua_length", [x_mini_wua isKindOfClass:[NSString class]] ? [(NSString *)x_mini_wua length] : 0);
         trace_event("unified_x_sgext_length", [x_sgext isKindOfClass:[NSString class]] ? [(NSString *)x_sgext length] : 0);
     }
+    if (sample) trace_sdk_snapshot(6);
     return result;
 }
 
@@ -348,6 +452,10 @@ static void install_hooks(void) {
 static void install_hooks_on_main_queue(void *context) {
     (void)context;
     install_hooks();
+    NSOperatingSystemVersion version = [NSProcessInfo processInfo].operatingSystemVersion;
+    trace_event("device_os_major", (uint64_t)version.majorVersion);
+    trace_event("device_os_minor", (uint64_t)version.minorVersion);
+    trace_event("device_os_patch", (uint64_t)version.patchVersion);
     trace_event("main_class_on_main_queue", objc_getClass("MainPlugin") != Nil);
     trace_event("middle_class_on_main_queue", objc_getClass("MiddleTierPlugin") != Nil);
     Class main_class = objc_getClass("MainPlugin");
@@ -355,6 +463,14 @@ static void install_hooks_on_main_queue(void *context) {
     trace_event("main_class_method_available", main_class != Nil && class_getClassMethod(main_class, @selector(initializePlugin:)) != NULL);
     trace_event("middle_class_method_available", middle_class != Nil && class_getClassMethod(middle_class, @selector(initializePlugin:)) != NULL);
     trace_sdk_state();
+    trace_sdk_snapshot(7);
+}
+
+// Sample the same read-only fields after startup to cover initialization that finishes asynchronously.
+static void trace_delayed_state(void *context) {
+    unsigned stage = (unsigned)(uintptr_t)context;
+    trace_sdk_snapshot(stage);
+    if (stage == 10) trace_event("collection_window_complete", 1);
 }
 
 // Retry installation as images load; the constructor also handles already loaded classes.
@@ -366,10 +482,18 @@ static void image_added(const struct mach_header *header, intptr_t slide) {
 
 // Start the probe before the app's own startup code runs.
 __attribute__((constructor)) static void start_probe(void) {
+    trace_event("probe_revision", 9);
+    trace_event("session_pid", (uint64_t)getpid());
     image_matches = matches_target_image();
     trace_event("target_uuid_match", image_matches);
     if (!image_matches) return;
     install_hooks();
     _dyld_register_func_for_add_image(image_added);
     dispatch_async_f(dispatch_get_main_queue(), NULL, install_hooks_on_main_queue);
+    dispatch_after_f(dispatch_time(DISPATCH_TIME_NOW, 1 * NSEC_PER_SEC), dispatch_get_main_queue(),
+                     (void *)(uintptr_t)8, trace_delayed_state);
+    dispatch_after_f(dispatch_time(DISPATCH_TIME_NOW, 15 * NSEC_PER_SEC), dispatch_get_main_queue(),
+                     (void *)(uintptr_t)9, trace_delayed_state);
+    dispatch_after_f(dispatch_time(DISPATCH_TIME_NOW, 45 * NSEC_PER_SEC), dispatch_get_main_queue(),
+                     (void *)(uintptr_t)10, trace_delayed_state);
 }

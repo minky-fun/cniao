@@ -38,6 +38,10 @@ def inspect_ipa(path: str):
         if bad_member:
             raise ValueError(f"damaged ZIP member: {bad_member}")
         names = set(archive.namelist())
+        if len(names) != len(archive.namelist()):
+            raise ValueError("duplicate ZIP member names")
+        if any(name.endswith("/CNTrace.log") for name in names):
+            raise ValueError("device log must not be bundled")
         app_prefix = "Payload/Cainiao4iPhone.app/"
         info = plistlib.loads(archive.read(app_prefix + "Info.plist"))
         executable = info["CFBundleExecutable"]
@@ -48,7 +52,7 @@ def inspect_ipa(path: str):
         probe = archive.read(probe_path)
 
     image_uuid = None
-    loaded = False
+    loaded = 0
     for command, data in load_commands(main):
         if command == 0x1B:
             image_uuid = str(uuid.UUID(bytes=data[8:24]))
@@ -57,11 +61,15 @@ def inspect_ipa(path: str):
             if name_offset >= len(data):
                 raise ValueError("invalid dylib name offset")
             name = data[name_offset:].split(b"\0", 1)[0]
-            loaded |= name.endswith(b"/CNTrace.dylib")
+            loaded += name.endswith(b"/CNTrace.dylib")
     if image_uuid != EXPECTED_UUID:
         raise ValueError(f"wrong app UUID: {image_uuid}")
-    if not loaded:
-        raise ValueError("app executable does not load CNTrace.dylib")
+    if loaded != 1:
+        raise ValueError("app executable must load CNTrace.dylib exactly once")
+    if b"CNTrace:9:sdk-metadata\0" not in probe:
+        raise ValueError("probe is not the expected metadata collection build")
+    if info.get("UIFileSharingEnabled") is not True:
+        raise ValueError("file sharing must be enabled for log export")
 
     ios_platform = False
     for command, data in load_commands(probe):
@@ -77,6 +85,7 @@ def inspect_ipa(path: str):
     print("Probe: bundled as Frameworks/CNTrace.dylib")
     print("Load command: present")
     print("Probe platform: iOS arm64")
+    print("Probe revision: 9, SDK metadata snapshots")
     print(f"File sharing: {'enabled' if info.get('UIFileSharingEnabled') else 'disabled'}")
     print("Code signing and on-device startup: not verified by this tool")
 

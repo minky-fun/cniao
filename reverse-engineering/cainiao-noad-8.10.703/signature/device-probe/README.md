@@ -1,8 +1,8 @@
 # 菜鸟 8.10.703 设备初始化探针
 
-此探针只适用于仓库中的 `Cainiao_8.10.703_NoAd.ipa`（主程序 UUID `b1608e9a-427d-37ad-9fc9-2697b46c1888`）。它在 App 进程内记录四个 Objective-C 初始化方法的进入和返回状态，用于判断离线模型缺失的真实初始化链是否执行。**它不是本地签名实现，也不能让 Scripting 小组件立即自动签名。**
+此探针只适用于仓库中的 `Cainiao_8.10.703_NoAd.ipa`（主程序 UUID `b1608e9a-427d-37ad-9fc9-2697b46c1888`）。当前为第九版，保留已在设备使用的初始化和签名方法钩子，增加 SDK 元数据的集中只读采样。**它是定位本地签名缺参的采集包，小组件独立签名尚未完成。**
 
-日志包含时间戳、事件名、状态 `0/1`、`requestType`、返回容器的元素数量及已知字段的字符串长度，不记录 `authCode`、Cookie、sid、签名值、参数内容或原始地址。探针只读检查分发器与 SDK 上下文槽是否为空，并记录签名入口的调用与非空返回。第八版检查字典中小组件使用的三个已知字段长度，不输出字段值。日志留在该 App 的 `Documents/CNTrace.log`，探针本身不联网。
+日志包含时间戳、事件名、状态、系统版本的三个整数、`requestType`、返回容器的元素数量及已知字段的长度，不记录 `authCode`、Cookie、token、sid、签名值、请求内容或原始地址。新增比较只报告包装字段是否与公开的 App 包标识、App 短版本号和系统版本一致，不输出字符串或运行时 XOR 字节的值。日志留在该 App 的 `Documents/CNTrace.log`，探针本身不联网。
 
 ## 1. 编译
 
@@ -17,14 +17,14 @@ cd reverse-engineering/cainiao-noad-8.10.703/signature/device-probe
 
 ```sh
 python3 make_unsigned_ipa.py
-python3 verify_ipa.py Cainiao_CNTrace_unsigned.ipa
+python3 verify_ipa.py ../../../../bao/CainiaoTrace.ipa
 ```
 
-输出文件是 `Cainiao_CNTrace_unsigned.ipa`。它已包含探针、启动加载命令和文件共享配置，但**原始签名因修改而失效**，必须由你的自签工具重新签名后才能装机。
+固定输出文件是仓库根目录 `bao/CainiaoTrace.ipa`。它已包含第九版探针、启动加载命令和文件共享配置，需由你的自签工具重新签名整个 IPA 后装机。`make_unsigned_ipa.py` 会核对源主程序摘要；`verify_ipa.py` 检查当前探针标记、唯一加载命令、ZIP 完整性、平台及日志未被打包。
 
 ## 2. 注入、自签和安装
 
-把 `Cainiao_CNTrace_unsigned.ipa` 交给你已有的自签工具：
+把 `bao/CainiaoTrace.ipa` 交给你之前使用的自签工具：
 
 1. 选择**重新签名**整个 IPA，包含内嵌的 `Frameworks/CNTrace.dylib`。不要再次注入探针。
 2. 安装到测试 iPhone。保留原版 App 和用户数据的备份；重签应用可能使用不同的应用身份。
@@ -38,7 +38,7 @@ python3 verify_ipa.py /path/to/your-signed-Cainiao.ipa
 
 ## 3. 运行与回传
 
-如果这是第二次安装探针，先在 Finder 文件共享中删除旧的 `CNTrace.log`，避免两轮日志混在一起。随后启动重签的菜鸟，进入包裹列表并手动刷新一次，等待约 30 秒，然后彻底关闭 App。导出日志：
+每次启动写入 `probe_revision 9` 和会话标记，无需为了区分新旧记录手工删除日志。请彻底关闭旧进程，启动新包，进入包裹列表并手动刷新两次，保持 App 前台、屏幕亮起约 60 秒，再导出日志。45 秒采样结束后会写入 `collection_window_complete 1`；该事件只表示采样窗口结束，不代表签名功能通过验收。导出日志：
 
 1. 用数据线连接 iPhone 和 Mac，在手机上点“信任”，在 Mac 的 Finder 侧边栏选择这台 iPhone。
 2. 打开 Finder 的“文件”标签，找到重签后的菜鸟应用。
@@ -50,7 +50,27 @@ python3 verify_ipa.py /path/to/your-signed-Cainiao.ipa
 
 ## 当前限制
 
-第八版已在 iPhone 上确认三个返回字段的长度。当前设备侧状态检查已经覆盖初始化、路由、方法选择和输出形状；它不能生成 `x-sign` 或 `x-mini-wua`。
+第九版已在 Mac 通过 arm64/iOS 编译、原始二进制片段核对及 IPA 结构检查；尚未在 iPhone 验证启动、刷新与新增字段匹配。没有主动调用或替换 SDK 的 C 回调槽，也没有增加 C 函数内联补丁。第八版已有的三个签名返回字段长度检查保留，但这些形状不能证明独立签名正确。
+
+## 第九版采样内容与下一步
+
+采样阶段包括 MainPlugin/MiddleTier 返回、私有初始化前后、前两次 Unified 调用前后、主队列就绪，以及启动后 1/15/45 秒。只对固定 UUID 的 SDK `+0xa8/+0xb8/+0xc8/+0xd8` 包装头作有界 Mach 读取，检查 `+0xb0/+0xc0/+0xd0/+0xe0` 是否为原生构造器安装的预期函数。不会为了取得返回值而额外调用这些函数。已知公开字段的比较直接在有界字节上进行，日志只输出匹配结果。字段头、长度、缓冲区或运行时字节无法读取时分别报告，避免将未知误报为匹配失败。
+
+`verify_metadata_sources.py` 实际执行固定二进制的短片段，核对解密后的 `CFBundleShortVersionString` 键、`infoDictionary/objectForKey:`、UTF-8 参数、`currentDevice/systemVersion`、配置 `+0x48/+0x50` 描述符以及三个 SDK getter 的字段偏移。消息返回在片段验证中使用公开合成对象和指针，不把它当作完整初始化。证据为 `metadata-source-evidence.json`，复现：
+
+```sh
+work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signature/device-probe/verify_metadata_sources.py \
+  reverse-engineering/cainiao-noad-8.10.703/Cainiao_8.10.703_NoAd.ipa
+python3 -B reverse-engineering/cainiao-noad-8.10.703/signature/device-probe/summarize_log.py /path/to/CNTrace.log
+```
+
+日志摘要只使用最新会话及完整闭合的快照；`comparison_samples=0` 表示未取得比较证据，不等于字段不匹配。首要检查 `sdk_b8_matches_source`（App 短版本）及 `sdk_c8_matches_source`（系统版本），其次检查辅助对象与 Unified 调用/输出形状。若读取失败或匹配不符，应先排查包装布局和观察时机，不将模型比较结果当成设备的 SDK 错误。
+
+整体进度暂估 **45%**，这是以最终验收为目标的工程判断，不是按代码量或通过测试数量计算。初始化路径和签名分支已有证据；独立生成完整安全因子、服务端验证及 Scripting 移植尚未完成。后续顺序为：
+
+1. 用本包一次覆盖当前已知元数据缺口，验证真实 App 字段与静态来源的对应关系；本包不承诺覆盖未来尚未发现的依赖。
+2. 将有证据的 App/系统版本描述符接入离线连续初始化，继续 LLC 和 Unified 路径，以公开输入验证签名计算与输出；保持未证实处的停止边界。
+3. 完成可移植实现后再接入 Scripting，使用新查询验证服务端返回有效包裹结果，并检查自动续期和各尺寸小组件。只有该阶段通过，才发布更新的 `bao/Cainiao.scripting`。
 
 ## 首轮设备结果与修正
 

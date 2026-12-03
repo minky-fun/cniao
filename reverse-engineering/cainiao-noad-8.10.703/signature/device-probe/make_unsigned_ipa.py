@@ -2,6 +2,7 @@
 """Inject CNTrace into the fixed Cainiao IPA before external code signing."""
 
 import argparse
+import hashlib
 import plistlib
 import struct
 import uuid
@@ -12,6 +13,7 @@ from verify_ipa import EXPECTED_UUID, load_commands
 
 APP_PREFIX = "Payload/Cainiao4iPhone.app/"
 DYLIB_NAME = b"@rpath/CNTrace.dylib\0"
+EXPECTED_SOURCE_SHA256 = "d305a955a56094e30bc693249e455fdae9fd8ba04cc2ec66e573ca02bb0e5b61"
 
 
 def inject_load_command(executable: bytes) -> bytes:
@@ -75,9 +77,13 @@ def create_ipa(source: Path, dylib: Path, output: Path):
             raise ValueError("CNTrace.dylib is already present")
         if executable_path not in names:
             raise ValueError("Cainiao executable is missing")
-        patched_executable = inject_load_command(archive.read(executable_path))
+        executable = archive.read(executable_path)
+        if hashlib.sha256(executable).hexdigest() != EXPECTED_SOURCE_SHA256:
+            raise ValueError("source executable differs from the verified fixed sample")
+        patched_executable = inject_load_command(executable)
         info["UIFileSharingEnabled"] = True
         updated_info = plistlib.dumps(info, fmt=plistlib.FMT_BINARY)
+        output.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(output, "w") as result:
             result.comment = archive.comment
             for member in archive.infolist():
@@ -98,7 +104,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=default_source)
     parser.add_argument("--dylib", type=Path, default=directory / "CNTrace.dylib")
-    parser.add_argument("--output", type=Path, default=directory / "Cainiao_CNTrace_unsigned.ipa")
+    parser.add_argument("--output", type=Path, default=directory.parents[3] / "bao/CainiaoTrace.ipa")
     args = parser.parse_args()
     try:
         create_ipa(args.source, args.dylib, args.output)

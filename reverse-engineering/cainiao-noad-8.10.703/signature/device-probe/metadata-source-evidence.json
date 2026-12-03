@@ -1,0 +1,13 @@
+{
+  "fixed_binary_verified": true,
+  "native_key_decrypted_and_matched": true,
+  "config_0x48_source": "mainBundle.infoDictionary.CFBundleShortVersionString UTF-8 descriptor",
+  "config_0x50_source": "UIDevice.currentDevice.systemVersion UTF-8 descriptor",
+  "getter_fields": {
+    "0xb0": "0xa8",
+    "0xc0": "0xb8",
+    "0xd0": "0xc8"
+  },
+  "sdk_callback_functions_executed_on_device": false,
+  "private_values_exported": false
+}

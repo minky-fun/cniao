@@ -1330,3 +1330,13 @@ work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signat
 ```
 
 原有 `probe_10501_main.py` 默认两组完整 JSON 与已提交的 `10501-main-evidence.json` 完全一致。本轮 Python 回归验证监控原生分发、once 完成时机、数组状态、byref 布局、通知登记、等待时钟、线程状态恢复、stat 到 mkdir 的连续状态传递及原生写入调用点；全部 91 项通过。小组件、查询/续期和安装包未修改；没有生成可用 `x-sign`/`x-mini-wua`，没有发起网络请求，也没有新增 iPhone 或服务端验证。
+
+## 第九版真机集中采集包与阶段计划（2026-12-03）
+
+已生成供用户重新签名的 `bao/CainiaoTrace.ipa`，原始 App 显示名称保留。操作、采样字段及日志摘要命令见 [device-probe/README.md](device-probe/README.md)。新包覆盖初始化前后、前两次 Unified 调用前后、主队列及 1/15/45 秒的 SDK 元数据快照。记录系统版本三个整数、字段状态/长度、公开来源匹配结果，保留原有签名输出形状检查；不记录凭据、签名值、请求内容或原始地址。不主动调用或替换 SDK C 回调。
+
+本轮进一步核对了私有包装器中的公开输入来源：解密后的键是 `CFBundleShortVersionString`，其 UTF-8 描述符进入配置 `+0x48`；`UIDevice.currentDevice.systemVersion` 的 UTF-8 描述符进入 `+0x50`。SDK getter `+0xc0` 读取包装字段 `+0xb8`，`+0xd0` 读取 `+0xc8`。`device-probe/verify_metadata_sources.py` 通过原生短片段验证选择子、键、UTF-8 参数、描述符装配及 getter 字段，结果保存在 `metadata-source-evidence.json`。尚未把这两个输入接入离线连续初始化，也没有把静态片段验证表述为真机字段匹配。新包将采集相应比较证据。
+
+以“小组件独立签名并取得有效包裹查询结果”为终点，整体暂估 **45%**。这是工程判断，不能从测试数量推算，更不等于已有 45% 可直接运行的签名实现。计划是先用本包核对当前已知缺参，再补齐离线输入并完成 Unified 安全因子生成与公开输入校验，最后移植 Scripting 并做服务端及 iPhone 小组件验收。现有小组件查询、自动续期和 `bao/Cainiao.scripting` 未修改。
+
+本轮 iOS arm64 编译使用 `-Wall -Wextra -Werror`、关闭 ARC，并检查 dylib 未引入曾触发插件指针保留崩溃的 retain/storeStrong 辅助符号；98 项 Python 离线回归通过。IPA 核对 ZIP 完整性、固定 UUID、唯一加载命令、探针第九版标记、iOS 平台及文件共享，并确认内嵌 dylib 与本机编译结果相同。上述检查不包含自签证书有效性、iPhone 启动或新采样结果，需用户安装后确认。
