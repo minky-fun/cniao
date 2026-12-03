@@ -1,0 +1,1188 @@
+{
+  "main_continuation": {
+    "binary_sha256": "d305a955a56094e30bc693249e455fdae9fd8ba04cc2ec66e573ca02bb0e5b61",
+    "scope": "synthetic 10501 continuation with one native worker per queue and explicit synthetic time",
+    "bundle_source": {
+      "source": "mainBundle.bundleIdentifier",
+      "encoding": "UTF-8",
+      "length_includes_nul": true,
+      "config_offset": "0x40",
+      "descriptor_offset": 0,
+      "objc_messages_executed": false,
+      "native_data_flow_slices_executed": true
+    },
+    "bundle_descriptor_provided": true,
+    "fixture": {
+      "config_bytes": 104,
+      "config_first_value": 3,
+      "auth_code": "sample absent-input default; value omitted",
+      "other_descriptors": "synthetic SG root provided",
+      "bundle_id_source": "IPA Info.plist"
+    },
+    "boundary": {
+      "kind": "memory_fault",
+      "error": "Invalid memory read (UC_ERR_READ_UNMAPPED)",
+      "fault": {
+        "native_pc": "0x102a64414",
+        "address": "0x0",
+        "bytes": 8
+      },
+      "native_pc": "0x102a64414",
+      "return_address": "0x102a6440c",
+      "imported_function": null
+    },
+    "reached_sites": [
+      "x17_from_input",
+      "runtime_byte_write",
+      "config_table_lookup",
+      "constructor_stack_argument_write",
+      "sdk_constructor_call"
+    ],
+    "native_registration_count": 82,
+    "native_dispatches": [
+      [
+        1,
+        21,
+        2,
+        0
+      ],
+      [
+        1,
+        21,
+        2,
+        0
+      ],
+      [
+        1,
+        11,
+        13,
+        0
+      ],
+      [
+        1,
+        11,
+        13,
+        0
+      ],
+      [
+        1,
+        1,
+        3,
+        0
+      ],
+      [
+        1,
+        1,
+        8,
+        0
+      ],
+      [
+        1,
+        1,
+        8,
+        0
+      ],
+      [
+        1,
+        36,
+        6,
+        0
+      ],
+      [
+        1,
+        37,
+        1,
+        1
+      ],
+      [
+        1,
+        11,
+        13,
+        0
+      ],
+      [
+        1,
+        1,
+        8,
+        0
+      ],
+      [
+        1,
+        1,
+        4,
+        0
+      ],
+      [
+        1,
+        1,
+        8,
+        0
+      ],
+      [
+        1,
+        8,
+        2,
+        0
+      ],
+      [
+        1,
+        8,
+        2,
+        0
+      ],
+      [
+        1,
+        37,
+        1,
+        1
+      ],
+      [
+        1,
+        1,
+        8,
+        0
+      ],
+      [
+        1,
+        37,
+        1,
+        1
+      ],
+      [
+        1,
+        1,
+        8,
+        0
+      ],
+      [
+        1,
+        2,
+        1,
+        0
+      ],
+      [
+        1,
+        2,
+        1,
+        0
+      ],
+      [
+        1,
+        2,
+        1,
+        0
+      ],
+      [
+        1,
+        2,
+        1,
+        0
+      ],
+      [
+        1,
+        2,
+        1,
+        0
+      ],
+      [
+        1,
+        2,
+        1,
+        0
+      ],
+      [
+        1,
+        2,
+        1,
+        0
+      ],
+      [
+        1,
+        37,
+        1,
+        1
+      ],
+      [
+        1,
+        8,
+        2,
+        0
+      ],
+      [
+        1,
+        37,
+        1,
+        1
+      ],
+      [
+        1,
+        30,
+        1,
+        0
+      ],
+      [
+        1,
+        1,
+        4,
+        0
+      ]
+    ],
+    "native_lookup_results": [
+      {
+        "ids": [
+          1,
+          21,
+          2
+        ],
+        "status": 121029905
+      },
+      {
+        "ids": [
+          1,
+          21,
+          2
+        ],
+        "status": 121029905
+      },
+      {
+        "ids": [
+          1,
+          11,
+          13
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          11,
+          13
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          1,
+          3
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          1,
+          8
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          1,
+          8
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          36,
+          6
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          37,
+          1
+        ],
+        "status": 137019905
+      },
+      {
+        "ids": [
+          1,
+          11,
+          13
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          1,
+          8
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          1,
+          4
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          1,
+          8
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          8,
+          2
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          8,
+          2
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          37,
+          1
+        ],
+        "status": 137019905
+      },
+      {
+        "ids": [
+          1,
+          1,
+          8
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          37,
+          1
+        ],
+        "status": 137019905
+      },
+      {
+        "ids": [
+          1,
+          1,
+          8
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          2,
+          1
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          2,
+          1
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          2,
+          1
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          2,
+          1
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          2,
+          1
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          2,
+          1
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          2,
+          1
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          37,
+          1
+        ],
+        "status": 137019905
+      },
+      {
+        "ids": [
+          1,
+          8,
+          2
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          37,
+          1
+        ],
+        "status": 137019905
+      },
+      {
+        "ids": [
+          1,
+          30,
+          1
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          1,
+          4
+        ],
+        "status": 0
+      }
+    ],
+    "field_trace": [
+      {
+        "site": "config_lookup",
+        "state": 144,
+        "config_offset": 64,
+        "base_is_fixture_config": true
+      },
+      {
+        "site": "descriptor_lookup",
+        "state": 132,
+        "descriptor_offset": 0
+      },
+      {
+        "site": "sdk_constructor",
+        "stack_argument_present": true,
+        "stack_argument_is_bundle_cstring": true
+      }
+    ],
+    "native_sdk_global_write_reached": true,
+    "sdk_context_present": true,
+    "sdk_bundle_field_present": true,
+    "sdk_bundle_callback_matches_ipa_bundle": true,
+    "deferred_thread": {
+      "entry": "0x102adc70c",
+      "argument_is_null": true,
+      "executed": false
+    },
+    "thread_attributes_destroyed": true,
+    "deferred_gcd_blocks": [
+      {
+        "block": "0x105531678",
+        "delay_nanoseconds": 3000000000,
+        "executed": false
+      }
+    ],
+    "class_queries": [
+      {
+        "class": "TBCrashReporterMonitor",
+        "declared_in_main_image": true
+      }
+    ],
+    "synthetic_dependencies": [
+      "main runs to queue unlock; one worker runs until a condition wait",
+      "background thread 0x102adc70c remains deferred; queue workers tracked separately",
+      "one delayed GCD block queued but not executed",
+      "thread attribute success model from existing probe",
+      "fixed zero arc4random and zero wall clock; timed waits park workers",
+      "existing bounded file and Objective-C models"
+    ],
+    "helper_object_present": true,
+    "sdk_initialization_complete": false,
+    "signature_generated": false,
+    "network_requests_sent": 0,
+    "private_values_exported": false,
+    "iphone_verified": false,
+    "monitor_runtime": {
+      "native_method_entries": {
+        "0x102c62dc0": 1,
+        "0x102c62e60": 1,
+        "0x102c6356c": 3,
+        "0x102c634a4": 1,
+        "0x102a922a0": 1,
+        "0x102a91c1c": 1
+      },
+      "modeled_platform_calls": {
+        "synthetic_root_access_checked": 3,
+        "once_block_entered": 3,
+        "monitor_allocated": 2,
+        "nsobject_init": 1,
+        "empty_array_created": 1,
+        "once_block_returned": 3,
+        "native_array_property_read": 3,
+        "empty_array_enumerated": 1,
+        "sdk_callback_nsobject_init": 1,
+        "sdk_callback_added": 1,
+        "stack_byref_disposed": 1,
+        "sdk_path_formatted": 1,
+        "state_stat_enoent": 6,
+        "queue_condition_initialized": 1
+      },
+      "dispatch_once_incomplete": false,
+      "native_singleton_present": true,
+      "initial_array_modeled_empty": true,
+      "monitor_array_lengths": [
+        1
+      ],
+      "device_monitor_registration_order_observed": false
+    },
+    "app_state_runtime": {
+      "native_singleton_installed": true,
+      "modeled_observer_selectors": [
+        "ECNotifyAppFGStatus",
+        "ECNotifyAppBGStatus"
+      ],
+      "notifications_delivered": 0
+    },
+    "initialization_sites": {
+      "config_route_installer": 1,
+      "llc_gate": 1,
+      "llc_helper_initializer": 1,
+      "llc_helper_global_write": 1
+    },
+    "queue_prefix_runtime": {
+      "initialized_conditions": 1,
+      "deferred_pool_workers": [
+        {
+          "entry": "0x102a72008",
+          "executed": true
+        },
+        {
+          "entry": "0x102a72008",
+          "executed": false
+        },
+        {
+          "entry": "0x102a72008",
+          "executed": false
+        }
+      ],
+      "tasks_executed": 1,
+      "root_access_checks": [
+        {
+          "mode": 6,
+          "is_root": false,
+          "is_root_child": true,
+          "exists_in_model": false
+        },
+        {
+          "mode": 0,
+          "is_root": false,
+          "is_root_child": true,
+          "exists_in_model": false
+        },
+        {
+          "mode": 0,
+          "is_root": false,
+          "is_root_child": true,
+          "exists_in_model": false
+        }
+      ],
+      "main_stat_checks": [
+        {
+          "return_address": "0x102ae9354",
+          "bytes": 47,
+          "is_empty": false,
+          "starts_with_root_bytes": true,
+          "within_state_root": true,
+          "starts_with_slash": true
+        },
+        {
+          "return_address": "0x102a67a44",
+          "bytes": 48,
+          "is_empty": false,
+          "starts_with_root_bytes": true,
+          "within_state_root": true,
+          "starts_with_slash": true
+        },
+        {
+          "return_address": "0x102aafb28",
+          "bytes": 43,
+          "is_empty": false,
+          "starts_with_root_bytes": true,
+          "within_state_root": true,
+          "starts_with_slash": true
+        },
+        {
+          "return_address": "0x102a67684",
+          "bytes": 69,
+          "is_empty": false,
+          "starts_with_root_bytes": true,
+          "within_state_root": true,
+          "starts_with_slash": true
+        },
+        {
+          "return_address": "0x102ab2180",
+          "bytes": 46,
+          "is_empty": false,
+          "starts_with_root_bytes": true,
+          "within_state_root": true,
+          "starts_with_slash": true
+        },
+        {
+          "return_address": "0x102ab0dd4",
+          "bytes": 63,
+          "is_empty": false,
+          "starts_with_root_bytes": true,
+          "within_state_root": true,
+          "starts_with_slash": true
+        },
+        {
+          "return_address": "0x102ab0e54",
+          "bytes": 69,
+          "is_empty": false,
+          "starts_with_root_bytes": true,
+          "within_state_root": true,
+          "starts_with_slash": true
+        },
+        {
+          "return_address": "0x102a6835c",
+          "bytes": 57,
+          "is_empty": false,
+          "starts_with_root_bytes": true,
+          "within_state_root": true,
+          "starts_with_slash": true
+        },
+        {
+          "return_address": "0x102ab0ec8",
+          "bytes": 69,
+          "is_empty": false,
+          "starts_with_root_bytes": true,
+          "within_state_root": true,
+          "starts_with_slash": true
+        }
+      ],
+      "unmodeled_stat_shape": null,
+      "missing_directory_open_count": 1
+    },
+    "cjson_native_hooks_installed": true,
+    "state_root_callback_matches_fixture": true,
+    "queue_scheduler": {
+      "schedule": "main runs until queue unlock; one worker per queue runs until a condition wait",
+      "expire_delays_before_main_resumes": false,
+      "switches_to_worker": 3,
+      "empty_queue_waits": 0,
+      "native_callback_entries": [
+        "0x102a6fa20"
+      ],
+      "native_callbacks_returned": 1,
+      "timed_waits_expired": 0,
+      "timed_waits_parked": 3,
+      "synthetic_elapsed_nanoseconds": 0,
+      "worker_stat_checks": [],
+      "worker_file_operations": [],
+      "worker_active_at_boundary": false,
+      "main_context_suspended": false,
+      "per_thread_tls_vm_frames_errno": true,
+      "device_schedule_observed": false,
+      "instruction_limit_per_run": 30000000,
+      "timeout_microseconds_per_run": 60000000,
+      "native_crc_headers": [
+        {
+          "header_length": 34236,
+          "input_bound": 34236,
+          "payload_length_underflows": false
+        },
+        {
+          "header_length": 139708,
+          "input_bound": 139708,
+          "payload_length_underflows": false
+        }
+      ]
+    }
+  },
+  "expire_delays": {
+    "binary_sha256": "d305a955a56094e30bc693249e455fdae9fd8ba04cc2ec66e573ca02bb0e5b61",
+    "scope": "synthetic 10501 continuation with one native worker per queue and explicit synthetic time",
+    "bundle_source": {
+      "source": "mainBundle.bundleIdentifier",
+      "encoding": "UTF-8",
+      "length_includes_nul": true,
+      "config_offset": "0x40",
+      "descriptor_offset": 0,
+      "objc_messages_executed": false,
+      "native_data_flow_slices_executed": true
+    },
+    "bundle_descriptor_provided": true,
+    "fixture": {
+      "config_bytes": 104,
+      "config_first_value": 3,
+      "auth_code": "sample absent-input default; value omitted",
+      "other_descriptors": "synthetic SG root provided",
+      "bundle_id_source": "IPA Info.plist"
+    },
+    "boundary": {
+      "kind": "runtime_boundary",
+      "reason": "stat 请求不在合成空状态目录内",
+      "native_pc": "0x1044320e4",
+      "return_address": "0x102a72b04",
+      "imported_function": "_stat"
+    },
+    "reached_sites": [
+      "x17_from_input",
+      "runtime_byte_write",
+      "config_table_lookup",
+      "constructor_stack_argument_write",
+      "sdk_constructor_call"
+    ],
+    "native_registration_count": 75,
+    "native_dispatches": [
+      [
+        1,
+        21,
+        2,
+        0
+      ],
+      [
+        1,
+        21,
+        2,
+        0
+      ],
+      [
+        1,
+        11,
+        13,
+        0
+      ],
+      [
+        1,
+        11,
+        13,
+        0
+      ],
+      [
+        1,
+        1,
+        3,
+        0
+      ],
+      [
+        1,
+        1,
+        8,
+        0
+      ],
+      [
+        1,
+        1,
+        8,
+        0
+      ],
+      [
+        1,
+        36,
+        6,
+        0
+      ],
+      [
+        1,
+        37,
+        1,
+        1
+      ],
+      [
+        1,
+        11,
+        13,
+        0
+      ],
+      [
+        1,
+        1,
+        8,
+        0
+      ],
+      [
+        1,
+        1,
+        4,
+        0
+      ],
+      [
+        1,
+        1,
+        8,
+        0
+      ],
+      [
+        1,
+        8,
+        2,
+        0
+      ],
+      [
+        1,
+        8,
+        2,
+        0
+      ]
+    ],
+    "native_lookup_results": [
+      {
+        "ids": [
+          1,
+          21,
+          2
+        ],
+        "status": 121029905
+      },
+      {
+        "ids": [
+          1,
+          21,
+          2
+        ],
+        "status": 121029905
+      },
+      {
+        "ids": [
+          1,
+          11,
+          13
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          11,
+          13
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          1,
+          3
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          1,
+          8
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          1,
+          8
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          36,
+          6
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          37,
+          1
+        ],
+        "status": 137019905
+      },
+      {
+        "ids": [
+          1,
+          11,
+          13
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          1,
+          8
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          1,
+          4
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          1,
+          8
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          8,
+          2
+        ],
+        "status": 0
+      },
+      {
+        "ids": [
+          1,
+          8,
+          2
+        ],
+        "status": 0
+      }
+    ],
+    "field_trace": [
+      {
+        "site": "config_lookup",
+        "state": 144,
+        "config_offset": 64,
+        "base_is_fixture_config": true
+      },
+      {
+        "site": "descriptor_lookup",
+        "state": 132,
+        "descriptor_offset": 0
+      },
+      {
+        "site": "sdk_constructor",
+        "stack_argument_present": true,
+        "stack_argument_is_bundle_cstring": true
+      }
+    ],
+    "native_sdk_global_write_reached": true,
+    "sdk_context_present": true,
+    "sdk_bundle_field_present": true,
+    "sdk_bundle_callback_matches_ipa_bundle": true,
+    "deferred_thread": {
+      "entry": "0x102adc70c",
+      "argument_is_null": true,
+      "executed": false
+    },
+    "thread_attributes_destroyed": true,
+    "deferred_gcd_blocks": [
+      {
+        "block": "0x105531678",
+        "delay_nanoseconds": 3000000000,
+        "executed": false
+      }
+    ],
+    "class_queries": [
+      {
+        "class": "TBCrashReporterMonitor",
+        "declared_in_main_image": true
+      }
+    ],
+    "synthetic_dependencies": [
+      "main runs to queue unlock; one worker runs until a condition wait",
+      "background thread 0x102adc70c remains deferred; queue workers tracked separately",
+      "one delayed GCD block queued but not executed",
+      "thread attribute success model from existing probe",
+      "fixed zero arc4random; synthetic wall clock advances to verified task deadlines",
+      "existing bounded file and Objective-C models"
+    ],
+    "helper_object_present": false,
+    "sdk_initialization_complete": false,
+    "signature_generated": false,
+    "network_requests_sent": 0,
+    "private_values_exported": false,
+    "iphone_verified": false,
+    "monitor_runtime": {
+      "native_method_entries": {
+        "0x102c62dc0": 1,
+        "0x102c62e60": 1,
+        "0x102c6356c": 3,
+        "0x102c634a4": 1,
+        "0x102a922a0": 1,
+        "0x102a91c1c": 1
+      },
+      "modeled_platform_calls": {
+        "synthetic_root_access_checked": 1,
+        "once_block_entered": 3,
+        "monitor_allocated": 2,
+        "nsobject_init": 1,
+        "empty_array_created": 1,
+        "once_block_returned": 3,
+        "native_array_property_read": 3,
+        "empty_array_enumerated": 1,
+        "sdk_callback_nsobject_init": 1,
+        "sdk_callback_added": 1,
+        "stack_byref_disposed": 1,
+        "sdk_path_formatted": 1,
+        "state_stat_enoent": 1,
+        "queue_condition_initialized": 1
+      },
+      "dispatch_once_incomplete": false,
+      "native_singleton_present": true,
+      "initial_array_modeled_empty": true,
+      "monitor_array_lengths": [
+        1
+      ],
+      "device_monitor_registration_order_observed": false
+    },
+    "app_state_runtime": {
+      "native_singleton_installed": true,
+      "modeled_observer_selectors": [
+        "ECNotifyAppFGStatus",
+        "ECNotifyAppBGStatus"
+      ],
+      "notifications_delivered": 0
+    },
+    "initialization_sites": {
+      "config_route_installer": 1
+    },
+    "queue_prefix_runtime": {
+      "initialized_conditions": 1,
+      "deferred_pool_workers": [
+        {
+          "entry": "0x102a72008",
+          "executed": true
+        },
+        {
+          "entry": "0x102a72008",
+          "executed": false
+        },
+        {
+          "entry": "0x102a72008",
+          "executed": false
+        }
+      ],
+      "tasks_executed": 1,
+      "root_access_checks": [
+        {
+          "mode": 6,
+          "is_root": false,
+          "is_root_child": true,
+          "exists_in_model": false
+        }
+      ],
+      "main_stat_checks": [
+        {
+          "return_address": "0x102ae9354",
+          "bytes": 47,
+          "is_empty": false,
+          "starts_with_root_bytes": true,
+          "within_state_root": true,
+          "starts_with_slash": true
+        },
+        {
+          "return_address": "0x102a72b04",
+          "bytes": 65,
+          "is_empty": false,
+          "starts_with_root_bytes": true,
+          "within_state_root": true,
+          "starts_with_slash": true
+        }
+      ],
+      "unmodeled_stat_shape": {
+        "bytes": 65,
+        "equals_state_root": false,
+        "starts_with_state_root": true,
+        "starts_with_state_child_prefix": true,
+        "relative_component_lengths": [
+          32
+        ],
+        "tracked_file": true,
+        "tracked_directory": false,
+        "equals_synthetic_context_argument": false,
+        "starts_with_synthetic_context_argument": false,
+        "absolute": true
+      },
+      "missing_directory_open_count": 0
+    },
+    "cjson_native_hooks_installed": true,
+    "state_root_callback_matches_fixture": true,
+    "queue_scheduler": {
+      "schedule": "main runs until queue unlock; one worker per queue runs until a condition wait",
+      "expire_delays_before_main_resumes": true,
+      "switches_to_worker": 2,
+      "empty_queue_waits": 1,
+      "native_callback_entries": [
+        "0x102a72cd0",
+        "0x102a72a34"
+      ],
+      "native_callbacks_returned": 1,
+      "timed_waits_expired": 2,
+      "timed_waits_parked": 0,
+      "synthetic_elapsed_nanoseconds": 30000000000,
+      "worker_stat_checks": [
+        {
+          "bytes": 65,
+          "within_state_root": true,
+          "exists_in_model": false,
+          "errno": 2
+        }
+      ],
+      "worker_file_operations": [
+        {
+          "operation": "fopen",
+          "mode": "w+",
+          "within_state_root": true,
+          "parent_exists": true
+        },
+        {
+          "operation": "fclose"
+        }
+      ],
+      "worker_active_at_boundary": true,
+      "main_context_suspended": true,
+      "per_thread_tls_vm_frames_errno": true,
+      "device_schedule_observed": false,
+      "instruction_limit_per_run": 30000000,
+      "timeout_microseconds_per_run": 60000000,
+      "native_crc_headers": [
+        {
+          "header_length": 34236,
+          "input_bound": 34236,
+          "payload_length_underflows": false
+        }
+      ]
+    }
+  }
+}

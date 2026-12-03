@@ -14,6 +14,7 @@ from unicorn.arm64_const import (
 
 from probe_10501_direct import Direct10501Probe
 from probe_core_registry import CoreRegistryProbe
+from guest_empty_state import STATE_ROOT, verify_root_component
 from probe_llc_registration import LLCInitProbe
 from probe_native import ARGUMENT_REGISTERS, EXPECTED_SHA256, NativeProbe, read_binary
 from probe_vm import load_modules
@@ -170,8 +171,35 @@ def verify_bundle_source(data):
             'native_data_flow_slices_executed': True}
 
 
-def inspect(sample, with_bundle):
-    """以同一公开合成配置对照缺失及提供 IPA 包标识的主线程初始化路径。"""
+def verify_state_root_source(data):
+    """核对 getSgRootPath 的 UTF-8 结果经描述符进入 10501 配置 +0x28。"""
+    verify_root_component(data)
+    probe = NativeProbe(data)
+    selector = struct.unpack('<Q', probe.cpu.mem_read(0x106235220, 8))[0]
+    if bytes(probe.cpu.mem_read(selector, 14)) != b'getSgRootPath\0':
+        raise RuntimeError('SG 根目录来源选择子与固定样本不符')
+    probe.run(0x102abb9e0, stop=0x102abb9ec)
+    if probe.cpu.reg_read(ARGUMENT_REGISTERS[1]) != selector:
+        raise RuntimeError('SG 根目录消息参数与固定样本不符')
+    public_object, public_text = probe.heap + 0x1000, probe.heap + 0x1100
+    probe.run(0x102abb9f8, (public_object,), stop=0x102abb9fc)
+    probe.run(0x102abbbec, stop=0x102abbbf0)
+    if probe.cpu.reg_read(ARGUMENT_REGISTERS[0]) != public_object:
+        raise RuntimeError('SG 根目录对象未传入 UTF-8 转换前的 ARC 调用')
+    probe.run(0x102abbc00, (public_text,), stop=0x102abbc04)
+    stack = probe.stack + 0xff000
+    probe.cpu.reg_write(UC_ARM64_REG_X29, stack + 0x1c0)
+    probe.run(0x102abbdc4, stop=0x102abbdcc)
+    probe.run(0x102abbdd0, (4,), stop=0x102abbdd8)
+    probe.run(0x102abbe58, stop=0x102abbe9c)
+    descriptor = struct.unpack('<Q', probe.cpu.mem_read(stack + 0x90, 8))[0]
+    if (descriptor != stack + 0x110
+            or struct.unpack('<QI', probe.cpu.mem_read(descriptor, 12)) != (public_text, 5)):
+        raise RuntimeError('SG 根目录描述符与 10501 配置 +0x28 不符')
+
+
+def inspect(sample, with_bundle, probe_class=MainThreadProbe, with_state_root=False, with_embedded_auth=False):
+    """对照 SDK 输入，可显式采用 SG 合成目录和样本缺省 authCode 分支。"""
     data = read_binary(sample)
     source = verify_bundle_source(data)
     with ZipFile(sample) as archive:
@@ -179,7 +207,7 @@ def inspect(sample, with_bundle):
         info = plistlib.loads(archive.read('Payload/Cainiao4iPhone.app/Info.plist'))
     bundle_id = info['CFBundleIdentifier']
     probe, _, _ = load_modules(data, probe_class=partial(
-        MainThreadProbe, scenario='baseline', resource=resource, bundle_id=bundle_id,
+        probe_class, scenario='baseline', resource=resource, bundle_id=bundle_id,
         with_zlib=True, with_sdk_directory=True, with_sample_appkey=True))
     try:
         if any(struct.unpack('<Q', probe.cpu.mem_read(slot, 8))[0]
@@ -190,9 +218,18 @@ def inspect(sample, with_bundle):
             raise RuntimeError('主线程对照未安装真实核心表')
         probe.model_thread_attributes = True
         config = probe.allocate(104)
-        auth = probe.write_string('public-fixture-auth')
+        if with_embedded_auth:
+            choice = NativeProbe(data)
+            choice.run(0x102abbbbc, stop=0x102abbbd4)
+            auth = struct.unpack('<Q', choice.cpu.mem_read(choice.stack + 0xff038, 8))[0]
+            if auth != 0x104926de0:
+                raise RuntimeError('私有初始化的缺省 authCode 来源与固定样本不符')
+            auth_length = len(probe.cstring(auth)) + 1
+        else:
+            auth = probe.write_string('public-fixture-auth')
+            auth_length = len('public-fixture-auth') + 1
         auth_descriptor = probe.allocate(16)
-        probe.cpu.mem_write(auth_descriptor, struct.pack('<QI', auth, len('public-fixture-auth') + 1))
+        probe.cpu.mem_write(auth_descriptor, struct.pack('<QI', auth, auth_length))
         probe.cpu.mem_write(config, struct.pack('<I', 3))
         probe.cpu.mem_write(config + 0x38, struct.pack('<Q', auth_descriptor))
         probe.fixture_config = config
@@ -201,6 +238,13 @@ def inspect(sample, with_bundle):
             descriptor = probe.allocate(16)
             probe.cpu.mem_write(descriptor, struct.pack('<QI', probe.fixture_bundle, len(bundle_id.encode('ascii')) + 1))
             probe.cpu.mem_write(config + 0x40, struct.pack('<Q', descriptor))
+        if with_state_root:
+            verify_state_root_source(data)
+            root = probe.write_string(STATE_ROOT.decode('ascii'))
+            descriptor = probe.allocate(16)
+            probe.cpu.mem_write(descriptor, struct.pack('<QI', root, len(STATE_ROOT) + 1))
+            # 包装器 getSgRootPath 的 UTF-8 描述符在 0x102abbe78..7c 写入配置 +0x28。
+            probe.cpu.mem_write(config + 0x28, struct.pack('<Q', descriptor))
         try:
             status = probe.run(0x102ae93a8, (config, 0))
             boundary = {'kind': 'returned', 'status': status}
@@ -232,8 +276,10 @@ def inspect(sample, with_bundle):
             'binary_sha256': EXPECTED_SHA256,
             'scope': 'synthetic 10501 main-thread continuation with deferred background work',
             'bundle_source': source, 'bundle_descriptor_provided': with_bundle,
-            'fixture': {'config_bytes': 104, 'config_first_value': 3, 'auth_code': 'public synthetic fixture',
-                        'other_descriptors': 'absent', 'bundle_id_source': 'IPA Info.plist'},
+            'fixture': {'config_bytes': 104, 'config_first_value': 3,
+                        'auth_code': 'sample absent-input default; value omitted' if with_embedded_auth else 'public synthetic fixture',
+                        'other_descriptors': 'synthetic SG root provided' if with_state_root else 'absent',
+                        'bundle_id_source': 'IPA Info.plist'},
             'boundary': boundary, 'reached_sites': probe.direct_sites,
             'native_registration_count': len(probe.native_registrations),
             'native_dispatches': probe.native_dispatches,

@@ -343,10 +343,21 @@ class LLCInitProbe(RouterInitProbe):
             cpu.reg_write(ARGUMENT_REGISTERS[0], 0)
             cpu.reg_write(UC_ARM64_REG_PC, return_address)
             return
-        if name == '_fopen' and return_address == 0x102a66bdc:
+        if name == '_fopen' and return_address in (0x102a66bdc, 0x102a676b8):
             path = self.cstring(a)
             if self.cstring(b) != b'w+' or not path.startswith(STATE_ROOT + b'/') or self.unmodeled_stat_shape:
                 raise RuntimeError('fopen 请求超出合成状态文件模型')
+            if return_address == 0x102a676b8:
+                parts = path[len(STATE_ROOT) + 1:].split(b'/')
+                if any(part in (b'', b'.', b'..') for part in parts) or path in self.state_dirs:
+                    raise RuntimeError('主线程写入文件路径不是合成根目录内的安全子项')
+                if path.rsplit(b'/', 1)[0] not in self.state_dirs:
+                    if self.errno_slot is None:
+                        self.errno_slot = self.allocate(4)
+                    cpu.mem_write(self.errno_slot, struct.pack('<I', 2))
+                    cpu.reg_write(ARGUMENT_REGISTERS[0], 0)
+                    cpu.reg_write(UC_ARM64_REG_PC, return_address)
+                    return
             handle = self.allocate(16)
             self.state_files[handle] = {'path': path, 'data': bytearray()}
             cpu.reg_write(ARGUMENT_REGISTERS[0], handle)
@@ -380,7 +391,7 @@ class LLCInitProbe(RouterInitProbe):
             cpu.reg_write(ARGUMENT_REGISTERS[0], len(raw) // b)
             cpu.reg_write(UC_ARM64_REG_PC, return_address)
             return
-        if name == '_fwrite' and return_address == 0x102a66bf8:
+        if name == '_fwrite' and return_address in (0x102a66bf8, 0x102a676d4):
             handle = cpu.reg_read(ARGUMENT_REGISTERS[3])
             if handle not in self.state_files or b * c > 0x1000000:
                 raise RuntimeError('fwrite 请求超出合成状态文件模型')
@@ -388,11 +399,11 @@ class LLCInitProbe(RouterInitProbe):
             cpu.reg_write(ARGUMENT_REGISTERS[0], c)
             cpu.reg_write(UC_ARM64_REG_PC, return_address)
             return
-        if name == '_fflush' and return_address == 0x102a66c0c and a in self.state_files:
+        if name == '_fflush' and return_address in (0x102a66c0c, 0x102a676e0) and a in self.state_files:
             cpu.reg_write(ARGUMENT_REGISTERS[0], 0)
             cpu.reg_write(UC_ARM64_REG_PC, return_address)
             return
-        if name == '_fclose' and return_address == 0x102a66c14 and a in self.state_files:
+        if name == '_fclose' and return_address in (0x102a66c14, 0x102a676e8) and a in self.state_files:
             file = self.state_files.pop(a)
             self.closed_state_files[file['path']] = file['data']
             cpu.reg_write(ARGUMENT_REGISTERS[0], 0)

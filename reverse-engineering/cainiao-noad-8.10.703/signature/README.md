@@ -1284,3 +1284,49 @@ work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signat
 work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signature/probe_10501_main.py \
   reverse-engineering/cainiao-noad-8.10.703/Cainiao_8.10.703_NoAd.ipa
 ```
+
+## 监控初始化与原生队列调度对照（2026-12-03）
+
+本轮从 `0x102a71a5c` 的监控字符串边界继续。`probe_10501_monitor.py` 核对固定主程序的 Objective-C 方法表、实例大小和原始 dyld 绑定后，实际执行 `TBCrashReporterMonitor.sharedMonitor`、单例 block、实例 `init`、属性 getter 及 `registerCrashLogMonitor:`。SDK 的 `SGSecurityGuardCrashCallback` 由原生登记方法加入新建数组；初次空数组枚举没有执行用户 block。数组若已有元素，模型会停止，不把非空数组当成空数组。真实 App 的其他模块是否更早登记过监控回调，仍未观测。
+
+`ECAppStateObj` 的单例及观察者登记也执行原生方法和 once block；Foundation 部分只在 guest 内存登记 `ECNotifyAppFGStatus`、`ECNotifyAppBGStatus`，没有发送通知或注册宿主观察者。三次 once 都在实际 block 返回后才发布完成状态。栈 byref 清理仅接受当前未复制、未带 NEEDS_FREE 的非对象布局，依据 [Apple libclosure 的释放实现](https://github.com/apple-oss-distributions/libclosure/blob/main/runtime.cpp) 和 [布局标志定义](https://github.com/apple-oss-distributions/libclosure/blob/main/Block_private.h) 建模，遇到其他布局即停止。
+
+### 显式输入与初始化顺序限制
+
+包装器 `getSgRootPath` 的 UTF-8 描述符经原生数据流片段进入 10501 配置 `+0x28`。实验使用已有空状态模型的 `/synthetic/Documents/SGDocuments`，并执行 SDK 根目录回调核对它返回同一输入；这不是设备目录。另一可选输入使用样本的 absent-authCode 原生分支 `0x102abbbbc..0x102abbbd4` 选出的内置指针，内容不输出或另存。
+
+配置完整组还显式提前执行 `cJSON_InitHooks(NULL)`，核对原生安装器将真实 malloc/free 导入地址写入运行时分配槽。其在真实 App 中的安装时机尚未衔接，不能以该实验推断设备初始化顺序。未增加这些输入的监控前缀对照，在 `0x102a98f6c` 通过空分配槽跳到 PC 0 后停止；增加 cJSON、合成根目录和样本缺省输入后，则到达原生队列通知 `pthread_cond_signal`，返回点 `0x102a7245c`。此时原生队列创建了三个待执行工作线程，尚无任务回调执行。
+
+### 实际执行队列而非直接调用任务
+
+`probe_10501_queue_worker.py` 在原生提交函数释放队列锁之后切换到工作线程 `0x102a72008`，由该线程自己检查截止时间、出队并执行 `BLR x8`。主线程和工作线程使用独立 guest 栈、寄存器快照、TLS、VM 回调帧及 errno 槽，共享堆和原生队列。每个队列只选择第一个工作线程，其他工作线程、先前的 `0x102adc70c` 线程和延迟 GCD block 继续保留为待执行状态。互斥锁仍沿用单线程平台模型；本实验没有模拟设备并发。
+
+默认在条件变量定时等待时暂停工作线程，归还主线程，只有下一次真实入队通知才恢复该等待。`--expire-delays` 是另一种明确的调度对照：主线程暂停期间，将合成时钟推进到原生队首任务的绝对截止时间，再返回 Darwin `ETIMEDOUT=60`。数值由本机 Xcode SDK 的 `sys/errno.h` 核对，timeval/timespec 使用 Darwin arm64 布局。两种方式都没有把任务通知当作任务完成。
+
+提前到期组在合成时间 15 秒时进入 `0x102a72cd0`，检查缺失的合成状态文件，按实际 `w+` 模式创建空文件并关闭，随后回到工作线程的原生返回点。它到达空队列等待并恢复主线程。下一次提交使同一工作线程恢复，在合成时间 30 秒时进入 `0x102a72a34`；当前停在该回调的 `stat`，返回点 `0x102a72b04`。第一回调已返回，第二回调只进入，尚未完成。未对这些文件回调与签名生成的关系作结论。
+
+主线程优先组不提前执行延迟任务，已经过两次定时等待交还执行权，继续到主线程状态文件检查与访问检查。这里的 `stat` 依据合成根目录内的安全路径和已声明目录/文件状态处理缺失路径；现存路径交给原有严格元数据模型。`access` 只接受已核对调用点和模式。缺失文件返回 ENOENT，权限未确认的现存文件不伪造可读写结果；写模式 fopen 只有父目录存在才创建空文件。复跑时发现缺失 stat 的新分支漏传了既有目录模型的路径状态，已修正并用连续 stat→mkdir 回归覆盖。主线程的 `0x102a676b8/0x102a676d4/0x102a676e0/0x102a676e8` 写入调用点复用有界 guest 文件存储，并在新调用点核对父目录存在性。
+
+主线程优先组最终观测到 **82 次路由登记入口调用**、3 次工作线程切换和3 次定时等待归还执行权。即时回调 `0x102a6fa20` 由工作线程实际执行并返回；合成墙钟仍为零。原生分发发出 `(1,30,1,0)`，进入 LLC 门控 `0x102ab40d8`、辅助对象初始化器 `0x102a64254`，并到达 `0x102a6426c`，由原生指令自行写入 `0x1068f1bc0`。**这次辅助对象槽非空，但初始化器没有完成返回。** 本实验未手工写入 SDK 或辅助对象槽。
+
+当前精确停止点是 `0x102a64414: ldr x0,[x20]` 读取 NULL。此前 `ctx+0xb0` 回调的结果通过了 `0x102a64400` 的首次解引用；`0x102a643e0..0x102a643ec` 调用 `ctx+0xc0` 并将其返回值保存在 x20，因此新的缺口是 **`+0xc0` 回调返回 NULL**。它对应哪个包装器输入尚待核对，不能继续沿用旧 `+0xb0` 空值根因，也不能因对象槽非空而声称 LLC 或 Unified 初始化完成。
+
+初次复跑曾在 1000 万指令/20 秒的执行额度内停在模块头 CRC 循环。新增只读记录及下溢前停止检查后，将本组额度显式设为每次 run 3000 万指令/60 秒。最终实际读到两项头部长度和输入上界分别为 `34236/34236`、`139708/139708`，均不少于 20，没有触发长度减法下溢，并继续到上述空指针边界。没有跳过 CRC 或改变校验结果。
+
+下一步应从 SDK 构造器与包装器原生数据流追 `+0xc0` 的返回字段及来源描述符，补齐有证据支持的输入后重新执行该连续路径；随后才衔接 Unified 签名输出。优先复用当前离线对照，不要求用户重新自签或重复导出相同日志。
+
+证据文件 `10501-monitor-evidence.json` 保存前缀与显式配置两组，`10501-queue-worker-evidence.json` 保存主线程优先与提前到期两组。复现各组：
+
+```sh
+work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signature/probe_10501_monitor.py \
+  reverse-engineering/cainiao-noad-8.10.703/Cainiao_8.10.703_NoAd.ipa
+work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signature/probe_10501_monitor.py \
+  reverse-engineering/cainiao-noad-8.10.703/Cainiao_8.10.703_NoAd.ipa \
+  --with-cjson-hooks --with-state-root --with-embedded-auth
+work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signature/probe_10501_queue_worker.py \
+  reverse-engineering/cainiao-noad-8.10.703/Cainiao_8.10.703_NoAd.ipa
+work/cniao-re-env/bin/python -B reverse-engineering/cainiao-noad-8.10.703/signature/probe_10501_queue_worker.py \
+  reverse-engineering/cainiao-noad-8.10.703/Cainiao_8.10.703_NoAd.ipa --expire-delays
+```
+
+原有 `probe_10501_main.py` 默认两组完整 JSON 与已提交的 `10501-main-evidence.json` 完全一致。本轮 Python 回归验证监控原生分发、once 完成时机、数组状态、byref 布局、通知登记、等待时钟、线程状态恢复、stat 到 mkdir 的连续状态传递及原生写入调用点；全部 91 项通过。小组件、查询/续期和安装包未修改；没有生成可用 `x-sign`/`x-mini-wua`，没有发起网络请求，也没有新增 iPhone 或服务端验证。
